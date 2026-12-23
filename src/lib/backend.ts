@@ -1,4 +1,8 @@
-const baseUrl = (import.meta.env.VITE_BACKEND_URL || "http://127.0.0.1:8787").replace(/\/$/, "");
+const configuredBaseUrl = import.meta.env.VITE_BACKEND_URL?.trim();
+const baseUrl = (
+  configuredBaseUrl
+  || (["localhost", "127.0.0.1"].includes(window.location.hostname) ? "http://127.0.0.1:8787" : "")
+).replace(/\/$/, "");
 
 export class BackendError extends Error {
   constructor(message: string, readonly status: number) { super(message); this.name = "BackendError"; }

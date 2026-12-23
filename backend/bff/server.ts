@@ -58,7 +58,7 @@ async function readBody(request: IncomingMessage): Promise<Record<string, unknow
   return parsed as Record<string, unknown>;
 }
 function bearer(request: IncomingMessage): string { const header = request.headers.authorization; return header?.startsWith("Bearer ") ? header.slice(7) : ""; }
-async function handler(request: IncomingMessage, response: ServerResponse): Promise<void> {
+export async function handler(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const origin = request.headers.origin;
   if (origin && env.frontendOrigins.includes(origin)) response.setHeader("access-control-allow-origin", origin);
   if (request.method === "OPTIONS") { send(response, 204, null); return; }
@@ -119,6 +119,8 @@ async function handler(request: IncomingMessage, response: ServerResponse): Prom
   }
 }
 
-createServer((request, response) => { void handler(request, response); }).listen(env.port, env.host, () => {
-  console.log(`Conta Merca API listening on http://${env.host}:${env.port}`);
-});
+if (process.env.VERCEL !== "1") {
+  createServer((request, response) => { void handler(request, response); }).listen(env.port, env.host, () => {
+    console.log(`Conta Merca API listening on http://${env.host}:${env.port}`);
+  });
+}
