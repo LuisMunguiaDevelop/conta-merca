@@ -1,0 +1,5 @@
+import { PaymentService } from "../core/services/payment.service.js";
+import { NeonPaymentRepository } from "../infrastructure/database/payment.repository.js";
+import { neonPool } from "../infrastructure/database/neon.js";
+const service=new PaymentService(new NeonPaymentRepository());let paymentId:string|null=null;
+try{const inserted=await service.insertPayment({amount:"25.00",type:"efectivo",description:"Temporal",confirmed:false});paymentId=inserted.id;const updated=await service.updatePayment(paymentId,{amount:"30.00",description:"Temporal actualizado",confirmed:true});if(!updated||updated.amount!=="30.00"||!updated.confirmed)throw new Error("Payment update verification failed.");if(!await service.deletePayment(paymentId))throw new Error("Payment delete failed.");paymentId=null;if(await service.getPaymentById(inserted.id)!==null)throw new Error("Payment still exists.");console.log("Payment CRUD temporary record removed.");}catch(error){console.error(error);process.exitCode=1;}finally{if(paymentId)await neonPool.query("DELETE FROM public.payments WHERE id=$1",[paymentId]);await neonPool.end();}

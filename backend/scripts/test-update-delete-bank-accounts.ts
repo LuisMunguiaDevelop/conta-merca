@@ -1,0 +1,5 @@
+import { BankAccountService } from "../core/services/bank-account.service.js";
+import { NeonBankAccountRepository } from "../infrastructure/database/bank-account.repository.js";
+import { neonPool } from "../infrastructure/database/neon.js";
+const service = new BankAccountService(new NeonBankAccountRepository()); let id:string|null=null;
+try { const inserted=await service.insertBankAccount({name:"Temporal",bankAccount:"TMP"});id=inserted.id;const updated=await service.updateBankAccount(id,{name:"Temporal actualizado",bankAccount:"TMP-2"});if(!updated||updated.name!=="Temporal actualizado")throw new Error("Bank account update verification failed.");if(!await service.deleteBankAccount(id))throw new Error("Bank account delete failed.");id=null;if(await service.getBankAccountById(inserted.id)!==null)throw new Error("Bank account still exists.");console.log("Bank account CRUD temporary record removed.");}catch(error){console.error(error);process.exitCode=1;}finally{if(id)await neonPool.query("DELETE FROM public.bank_accounts WHERE id=$1",[id]);await neonPool.end();}

@@ -1,0 +1,5 @@
+import { TransferService } from "../core/services/transfer.service.js";
+import { NeonTransferRepository } from "../infrastructure/database/transfer.repository.js";
+import { neonPool } from "../infrastructure/database/neon.js";
+const service=new TransferService(new NeonTransferRepository());let transferId:string|null=null;
+try{const inserted=await service.insertTransfer({amount:"100.00",charge:"2.00",description:"Temporal",confirmed:false});transferId=inserted.id;const updated=await service.updateTransfer(transferId,{amount:"125.00",charge:"3.00",description:"Temporal actualizado",confirmed:true});if(!updated||updated.amount!=="125.00"||!updated.confirmed)throw new Error("Transfer update verification failed.");if(!await service.deleteTransfer(transferId))throw new Error("Transfer delete failed.");transferId=null;if(await service.getTransferById(inserted.id)!==null)throw new Error("Transfer still exists.");console.log("Transfer CRUD temporary record removed.");}catch(error){console.error(error);process.exitCode=1;}finally{if(transferId)await neonPool.query("DELETE FROM public.transfers WHERE id=$1",[transferId]);await neonPool.end();}

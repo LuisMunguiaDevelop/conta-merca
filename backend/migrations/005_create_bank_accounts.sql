@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS public.bank_accounts (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name TEXT,
+  bank_account VARCHAR
+);

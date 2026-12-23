@@ -1,0 +1,21 @@
+{
+  "name": "conta-merca-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch bff/server.ts",
+    "start": "tsx bff/server.ts",
+    "migrate": "tsx infrastructure/database/migrate.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.2",
+    "conta-merca": "file:..",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}
