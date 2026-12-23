@@ -24,6 +24,7 @@ import {
   updateSalesOrderComments,
   updateSalesOrderPayedCheck,
   updateSalesOrderProductQuantity,
+  updateSalesOrderProductStatus,
   type SalesOrder,
   type SalesOrderProduct,
 } from "../../orders/api/ordersApi";
@@ -31,6 +32,7 @@ import {
   confirmOrderPayment,
   createOrderPayment,
   getOrderPayments,
+  updateOrderPayment,
   type OrderPayment,
 } from "../../orders/api/paymentsApi";
 import {
@@ -249,6 +251,9 @@ export function SalesPage() {
   const [confirmingPaymentId, setConfirmingPaymentId] = useState<string | null>(
     null,
   );
+  const [editingPayment, setEditingPayment] = useState<OrderPayment | null>(null);
+  const [editingPaymentAmount, setEditingPaymentAmount] = useState("");
+  const [updatingPayment, setUpdatingPayment] = useState(false);
   const [creatingPayment, setCreatingPayment] = useState(false);
   const [newPaymentAmount, setNewPaymentAmount] = useState("");
   const [newPaymentType, setNewPaymentType] = useState("");
@@ -348,6 +353,8 @@ export function SalesPage() {
   const [quantityUpdateError, setQuantityUpdateError] = useState<string | null>(
     null,
   );
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
+  const [statusUpdateError, setStatusUpdateError] = useState<string | null>(null);
   const [inventorySearch, setInventorySearch] = useState("");
   const [inventoryResults, setInventoryResults] = useState<Product[]>([]);
   const [searchingInventory, setSearchingInventory] = useState(false);
@@ -805,9 +812,79 @@ export function SalesPage() {
     }
   }
 
+  function openPaymentEdit(payment: OrderPayment) {
+    if (
+      payment.confirmed ||
+      payment.centsAdjustment ||
+      payment.type.trim().toUpperCase() === "SALDO A FAVOR APLICADO"
+    ) {
+      setPaymentActionError("Los pagos confirmados o generados por saldo a favor no se pueden editar.");
+      return;
+    }
+    setEditingPayment(payment);
+    setEditingPaymentAmount(String(payment.amount));
+    setPaymentActionError(null);
+  }
+
+  async function handleUpdatePayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingPayment) return;
+    const amount = Number(editingPaymentAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setPaymentActionError("Ingresa un monto de pago mayor que cero.");
+      return;
+    }
+    setUpdatingPayment(true);
+    setPaymentActionError(null);
+    try {
+      const updated = await updateOrderPayment(editingPayment.id, { amount });
+      setOrderPayments((current) =>
+        current.map((payment) => (payment.id === updated.id ? updated : payment)),
+      );
+      setEditingPayment(null);
+      setPaymentReloadRequest((current) => current + 1);
+      if (selectedOrder) {
+        localStorage.setItem(
+          "conta-merca-order-updated",
+          JSON.stringify({ orderId: selectedOrder.id, at: Date.now() }),
+        );
+        void getGeneratedFavorStatus(selectedOrder.id)
+          .then((status) => {
+            setPendingOverpayment(status.pendingAmount > 0 ? status.pendingAmount : null);
+            setGeneratedFavorAmount(
+              status.creditedAmount + status.pendingAmount > 0
+                ? Math.round((status.creditedAmount + status.pendingAmount) * 100) / 100
+                : null,
+            );
+            setEffectivePaidAmount(status.effectivePaid);
+          })
+          .catch(() => undefined);
+      }
+    } catch (updateError) {
+      setPaymentActionError(
+        getErrorMessage(updateError, "No se pudo actualizar el pago."),
+      );
+    } finally {
+      setUpdatingPayment(false);
+    }
+  }
+
   async function handleAddPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedOrder) return;
+    if (
+      loadingOrderProducts ||
+      orderProductsError ||
+      orderProducts.length === 0 ||
+      selectedOrder.total === null ||
+      !Number.isFinite(selectedOrder.total) ||
+      selectedOrder.total <= 0
+    ) {
+      setPaymentActionError(
+        "No se pueden agregar pagos a un pedido sin productos o sin total.",
+      );
+      return;
+    }
 
     const amount = Number(newPaymentAmount);
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -1257,8 +1334,8 @@ export function SalesPage() {
   ) {
     if (!selectedOrder) return;
     const quantity = Number(quantityInputs[product.id]);
-    if (!Number.isInteger(quantity) || quantity < 1) {
-      setQuantityUpdateError("Ingresa una cantidad entera mayor que cero.");
+    if (!Number.isInteger(quantity) || quantity < 0) {
+      setQuantityUpdateError("Ingresa una cantidad entera no negativa.");
       return;
     }
 
@@ -1299,6 +1376,36 @@ export function SalesPage() {
     }
   }
 
+  async function handleUpdateProductStatus(
+    product: SalesOrderProduct,
+    status: "NORMAL" | "CANCELADO" | "ACTUALIZADO",
+  ) {
+    setUpdatingStatusId(product.id);
+    setStatusUpdateError(null);
+    try {
+      await updateSalesOrderProductStatus(product.id, status);
+      setOrderProducts((current) =>
+        current.map((currentProduct) =>
+          currentProduct.id === product.id
+            ? { ...currentProduct, status }
+            : currentProduct,
+        ),
+      );
+      if (selectedOrder) {
+        localStorage.setItem(
+          "conta-merca-order-updated",
+          JSON.stringify({ orderId: selectedOrder.id, at: Date.now() }),
+        );
+      }
+    } catch (updateError) {
+      setStatusUpdateError(
+        getErrorMessage(updateError, "No se pudo actualizar el estado del producto."),
+      );
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  }
+
   async function handleInventorySearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const query = inventorySearch.trim();
@@ -1324,8 +1431,8 @@ export function SalesPage() {
     if (!selectedOrder || !selectedInventoryProduct) return;
 
     const quantity = Number(newProductQuantity);
-    if (!Number.isInteger(quantity) || quantity < 1) {
-      setAddProductError("Ingresa una cantidad entera mayor que cero.");
+    if (!Number.isInteger(quantity) || quantity < 0) {
+      setAddProductError("Ingresa una cantidad entera no negativa.");
       return;
     }
 
@@ -1376,7 +1483,8 @@ export function SalesPage() {
   const productMutationInProgress =
     addingProduct ||
     deletingProductId !== null ||
-    updatingProductId !== null;
+    updatingProductId !== null ||
+    updatingStatusId !== null;
   const paymentMutationInProgress =
     creatingPayment ||
     applyingFavorBalance ||
@@ -1843,6 +1951,18 @@ export function SalesPage() {
                           {payment.confirmed ? "Confirmado" : "Pendiente"}
                         </td>
                         <td>
+                          {!payment.confirmed &&
+                            !payment.centsAdjustment &&
+                            payment.type.trim().toUpperCase() !== "SALDO A FAVOR APLICADO" && (
+                              <button
+                                type="button"
+                                className="ghost payment-confirm-button"
+                                onClick={() => openPaymentEdit(payment)}
+                                disabled={paymentMutationInProgress}
+                              >
+                                Editar
+                              </button>
+                            )}
                           {!payment.confirmed && (
                             <button
                               type="button"
@@ -2068,6 +2188,11 @@ export function SalesPage() {
                   bankAccountsError !== null ||
                   paymentAccounts.length === 0 ||
                   !newPaymentAccount ||
+                  loadingOrderProducts ||
+                  orderProductsError !== null ||
+                  orderProducts.length === 0 ||
+                  selectedOrder.total === null ||
+                  selectedOrder.total <= 0 ||
                   paymentMutationInProgress
                 }
               >
@@ -2105,16 +2230,26 @@ export function SalesPage() {
                         <th scope="col">Total dólares (USD)</th>
                         <th scope="col">Total (MXN)</th>
                         <th scope="col">Acciones</th>
+                        <th scope="col">Estado</th>
                       </tr>
                     </thead>
                     <tbody>
                       {orderProducts.map((product) => (
-                        <tr key={product.id}>
+                        <tr
+                          key={product.id}
+                          className={
+                            product.status === "CANCELADO"
+                              ? "order-product-row-cancelled"
+                              : product.status === "ACTUALIZADO"
+                                ? "order-product-row-updated"
+                                : undefined
+                          }
+                        >
                           <td>{product.productName ?? "—"}</td>
                           <td>
                             <input
                               type="number"
-                              min="1"
+                              min="0"
                               step="1"
                               aria-label={`Cantidad de ${product.productName ?? "producto"}`}
                               value={
@@ -2176,6 +2311,26 @@ export function SalesPage() {
                                 : "Eliminar"}
                             </button>
                           </td>
+                          <td>
+                            <select
+                              className="order-product-status"
+                              aria-label={`Cambiar estado de ${product.productName ?? "producto"}`}
+                              value=""
+                              disabled={productMutationInProgress}
+                              onChange={(event) => {
+                                if (!event.target.value) return;
+                                void handleUpdateProductStatus(
+                                  product,
+                                  event.target.value as "NORMAL" | "CANCELADO" | "ACTUALIZADO",
+                                );
+                              }}
+                            >
+                              <option value="">⋯</option>
+                              <option value="ACTUALIZADO">Marcar como actualizado</option>
+                              <option value="CANCELADO">Marcar como eliminado</option>
+                              <option value="NORMAL">Marcar como normal</option>
+                            </select>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -2190,6 +2345,11 @@ export function SalesPage() {
               {quantityUpdateError && (
                 <p className="table-message error" role="alert">
                   {quantityUpdateError}
+                </p>
+              )}
+              {statusUpdateError && (
+                <p className="table-message error" role="alert">
+                  {statusUpdateError}
                 </p>
               )}
               <form className="add-order-product-form inventory-order-product-form" onSubmit={(event) => void handleInventorySearch(event)}>
@@ -2249,7 +2409,7 @@ export function SalesPage() {
                   Cantidad
                   <input
                     type="number"
-                    min="1"
+                    min="0"
                     step="1"
                     value={newProductQuantity}
                     onChange={(event) => {
@@ -2318,6 +2478,65 @@ export function SalesPage() {
               </div>
             </section>
           </section>
+          {editingPayment && (
+            <div className="dialog-backdrop">
+              <section
+                className="dialog"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="edit-payment-title"
+              >
+                <div className="dialog-header">
+                  <div>
+                    <p className="eyebrow">Actualizar pago</p>
+                    <h2 id="edit-payment-title">Confirmar nuevo monto</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="dialog-close"
+                    aria-label="Cerrar edición de pago"
+                    onClick={() => setEditingPayment(null)}
+                    disabled={updatingPayment}
+                  >
+                    ×
+                  </button>
+                </div>
+                <form className="dialog-form" onSubmit={(event) => void handleUpdatePayment(event)}>
+                  <p>
+                    Monto actual: <strong>{formatMoney(editingPayment.amount)} MXN</strong>
+                  </p>
+                  <label>
+                    Nuevo monto (MXN)
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={editingPaymentAmount}
+                      onChange={(event) => setEditingPaymentAmount(event.target.value)}
+                      disabled={updatingPayment}
+                      required
+                    />
+                  </label>
+                  {paymentActionError && (
+                    <p className="table-message error" role="alert">{paymentActionError}</p>
+                  )}
+                  <div className="dialog-actions">
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => setEditingPayment(null)}
+                      disabled={updatingPayment}
+                    >
+                      Cancelar
+                    </button>
+                    <button type="submit" disabled={updatingPayment}>
+                      {updatingPayment ? "Actualizando…" : "Confirmar actualización"}
+                    </button>
+                  </div>
+                </form>
+              </section>
+            </div>
+          )}
           {orderScreenshot && (
             <div className="dialog-backdrop">
               <section

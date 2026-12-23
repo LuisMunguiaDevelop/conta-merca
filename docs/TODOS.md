@@ -1,2 +1,2 @@
-En 'src\features\orders\pages\OrderResumePage.tsx'
+En 'src\features\orders'
 

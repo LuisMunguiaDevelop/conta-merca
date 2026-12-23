@@ -19,6 +19,7 @@ type SalesOrderProductRecord = {
   product_name: string | null;
   quantity: number | null;
   unity_price: number | string | null;
+  status?: "NORMAL" | "CANCELADO" | "ACTUALIZADO" | null;
 };
 
 export type SalesOrder = {
@@ -37,6 +38,7 @@ export type SalesOrderProduct = {
   productName: string | null;
   quantity: number | null;
   unitPrice: number | null;
+  status: "NORMAL" | "CANCELADO" | "ACTUALIZADO";
 };
 
 export type OrderResumeData = {
@@ -92,6 +94,15 @@ async function getNextInternalNumber(sellDateId: string): Promise<number> {
 export async function createEmptySalesOrder(clientId: string, sellDateId: string): Promise<string> {
   if (!/^[1-9]\d*$/.test(clientId.trim())) throw new Error("The client id must be a positive integer.");
   if (!/^[1-9]\d*$/.test(sellDateId.trim())) throw new Error("The sell date id must be a positive integer.");
+  const existingOrders = await backendRequest<{ clientId: string; sellDateId: string | null }[]>("/api/orders");
+  const duplicate = existingOrders.some((order) =>
+    order.clientId === clientId.trim() &&
+    order.sellDateId !== null &&
+    order.sellDateId === sellDateId.trim()
+  );
+  if (duplicate) {
+    throw new Error("Este cliente ya tiene un pedido en esta fecha de venta.");
+  }
   const internalNumber = await getNextInternalNumber(sellDateId);
   const order = await backendRequest<{ id: string }>("/api/orders", {
     method: "POST",
@@ -117,8 +128,8 @@ export async function addProductToClientOrders(
   if (!product.productName.trim() || !Number.isFinite(product.unitPrice) || product.unitPrice < 0) {
     throw new Error("Select a valid product.");
   }
-  if (clients.some(({ quantity }) => !Number.isInteger(quantity) || quantity < 1)) {
-    throw new Error("Every quantity must be a positive whole number.");
+  if (clients.some(({ quantity }) => !Number.isInteger(quantity) || quantity < 0)) {
+    throw new Error("Every quantity must be a non-negative whole number.");
   }
   if (clients.some(({ clientId }) => !/^[1-9]\d*$/.test(clientId.trim()))) {
     throw new Error("Every client id must be a positive integer.");
@@ -193,6 +204,7 @@ function mapSalesOrderProduct(
     productName: product.product_name,
     quantity: product.quantity,
     unitPrice,
+    status: product.status ?? "NORMAL",
   };
 }
 
@@ -306,9 +318,9 @@ export async function updateSalesOrderComments(
 export async function getSalesOrderProducts(
   orderId: string,
 ): Promise<SalesOrderProduct[]> {
-  const products = await backendRequest<{ id: string; order: string; productName: string | null; quantity: number | null; unityPrice: string | number | null }[]>("/api/order-products");
+  const products = await backendRequest<{ id: string; order: string; productName: string | null; quantity: number | null; unityPrice: string | number | null; status?: "NORMAL" | "CANCELADO" | "ACTUALIZADO" | null }[]>("/api/order-products");
   return products.filter((product) => product.order === orderId).map((product) => mapSalesOrderProduct({
-    id: product.id, product_name: product.productName, quantity: product.quantity, unity_price: product.unityPrice,
+    id: product.id, product_name: product.productName, quantity: product.quantity, unity_price: product.unityPrice, status: product.status,
   }))
     .sort((first, second) => Number(first.id) - Number(second.id));
 }
@@ -377,8 +389,8 @@ export async function createSalesOrderProducts(
     if (!trimmedProductName) {
       throw new Error("Product name is required.");
     }
-    if (!Number.isInteger(quantity) || quantity < 1) {
-      throw new Error("Quantity must be a positive whole number.");
+    if (!Number.isInteger(quantity) || quantity < 0) {
+      throw new Error("Quantity must be a non-negative whole number.");
     }
     if (!Number.isFinite(unitPrice) || unitPrice < 0) {
       throw new Error("Unit price must be a valid non-negative number.");
@@ -404,14 +416,24 @@ export async function updateSalesOrderProductQuantity(
   productId: string,
   quantity: number,
 ): Promise<void> {
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    throw new Error("Quantity must be a positive whole number.");
+  if (!Number.isInteger(quantity) || quantity < 0) {
+    throw new Error("Quantity must be a non-negative whole number.");
   }
 
   const orderId = await getProductOrderId(productId);
 
   await backendRequest(`/api/order-products/${encodeURIComponent(productId)}`, { method: "PUT", body: JSON.stringify({ quantity }) });
   await updateOrderTotals(orderId);
+}
+
+export async function updateSalesOrderProductStatus(
+  productId: string,
+  status: "NORMAL" | "CANCELADO" | "ACTUALIZADO",
+): Promise<void> {
+  await backendRequest(`/api/order-products/${encodeURIComponent(productId)}`, {
+    method: "PUT",
+    body: JSON.stringify({ status }),
+  });
 }
 
 export async function getOrderCountForSellDate(

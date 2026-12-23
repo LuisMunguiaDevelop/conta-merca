@@ -5,15 +5,18 @@ import { getBankAccounts } from "../../configuration/api/bankAccountsApi";
 import type { BankAccount } from "../../configuration/types";
 import {
   getOrderPayments,
+  updateOrderPayment,
   type OrderPayment,
 } from "../api/paymentsApi";
 import {
   getOrderResumeData,
   updateSalesOrderPayedCheck,
+  updateSalesOrderProductStatus,
   type SalesOrderProduct,
   type OrderResumeData,
 } from "../api/ordersApi";
 import {
+  applyFavorBalance,
   getGeneratedFavorStatus,
   syncGeneratedFavorBalance,
 } from "../api/generatedFavorBalance";
@@ -85,6 +88,15 @@ export function OrderResumePage() {
   const [generatedFavorAmount, setGeneratedFavorAmount] = useState<number | null>(null);
   const [effectivePaidAmount, setEffectivePaidAmount] = useState<number | null>(null);
   const [summaryReloadKey, setSummaryReloadKey] = useState(0);
+  const [favorBalanceDescription, setFavorBalanceDescription] = useState("");
+  const [applyingFavorBalance, setApplyingFavorBalance] = useState(false);
+  const [favorBalanceError, setFavorBalanceError] = useState<string | null>(null);
+  const [updatingProductStatusId, setUpdatingProductStatusId] = useState<string | null>(null);
+  const [productStatusError, setProductStatusError] = useState<string | null>(null);
+  const [editingPayment, setEditingPayment] = useState<OrderPayment | null>(null);
+  const [editingPaymentAmount, setEditingPaymentAmount] = useState("");
+  const [updatingPayment, setUpdatingPayment] = useState(false);
+  const [paymentUpdateError, setPaymentUpdateError] = useState<string | null>(null);
 
   useEffect(() => {
     function handleOrderUpdated(event: StorageEvent) {
@@ -210,6 +222,45 @@ export function OrderResumePage() {
       setSavingGeneratedFavor(false);
     }
   }
+  function openPaymentEdit(payment: OrderPayment) {
+    if (
+      payment.confirmed ||
+      payment.centsAdjustment ||
+      payment.type.trim().toUpperCase() === "SALDO A FAVOR APLICADO"
+    ) {
+      setPaymentUpdateError("Los pagos confirmados o generados por saldo a favor no se pueden editar.");
+      return;
+    }
+    setEditingPayment(payment);
+    setEditingPaymentAmount(String(payment.amount));
+    setPaymentUpdateError(null);
+  }
+  async function handleUpdatePayment() {
+    if (!editingPayment) return;
+    const amount = Number(editingPaymentAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setPaymentUpdateError("Ingresa un monto de pago mayor que cero.");
+      return;
+    }
+    setUpdatingPayment(true);
+    setPaymentUpdateError(null);
+    try {
+      const updated = await updateOrderPayment(editingPayment.id, { amount });
+      setPayments((current) =>
+        current.map((payment) => (payment.id === updated.id ? updated : payment)),
+      );
+      setEditingPayment(null);
+      setSummaryReloadKey((current) => current + 1);
+      localStorage.setItem(
+        "conta-merca-order-updated",
+        JSON.stringify({ orderId: orderIdFromHash(), at: Date.now() }),
+      );
+    } catch (updateError) {
+      setPaymentUpdateError(getErrorMessage(updateError));
+    } finally {
+      setUpdatingPayment(false);
+    }
+  }
   const paidInFull =
     order !== null &&
     (
@@ -227,6 +278,78 @@ export function OrderResumePage() {
   const canMarkOrderAsPaid = Boolean(
     order && !order.payedCheck && amountLeft !== null && amountLeft > 0 && amountLeft <= 1,
   );
+  const favorBalanceToApply =
+    favorBalance !== null && amountLeft !== null
+      ? Math.round(
+          Math.min(favorBalance, Math.max(amountLeft, 0)) * 100,
+        ) / 100
+      : 0;
+  const remainingFavorBalance =
+    favorBalance === null
+      ? 0
+      : Math.round((favorBalance - favorBalanceToApply) * 100) / 100;
+
+  async function handleUpdateProductStatus(
+    product: SalesOrderProduct,
+    status: "NORMAL" | "CANCELADO" | "ACTUALIZADO",
+  ) {
+    setUpdatingProductStatusId(product.id);
+    setProductStatusError(null);
+    try {
+      await updateSalesOrderProductStatus(product.id, status);
+      setOrder((current) =>
+        current
+          ? {
+              ...current,
+              products: current.products.map((currentProduct) =>
+                currentProduct.id === product.id
+                  ? { ...currentProduct, status }
+                  : currentProduct,
+              ),
+            }
+          : current,
+      );
+      localStorage.setItem(
+        "conta-merca-order-updated",
+        JSON.stringify({ orderId: orderIdFromHash(), at: Date.now() }),
+      );
+    } catch (statusError) {
+      setProductStatusError(getErrorMessage(statusError));
+    } finally {
+      setUpdatingProductStatusId(null);
+    }
+  }
+
+  async function handleApplyFavorBalance() {
+    if (!order || favorBalanceToApply <= 0) return;
+    setApplyingFavorBalance(true);
+    setFavorBalanceError(null);
+    try {
+      const result = await applyFavorBalance(
+        orderIdFromHash(),
+        favorBalanceToApply,
+        favorBalanceDescription.trim() || null,
+        new Date().toISOString(),
+      );
+      setFavorBalance(result.clientBalance);
+      setPayments(await getOrderPayments(orderIdFromHash()));
+      const status = await getGeneratedFavorStatus(orderIdFromHash());
+      setPendingGeneratedFavor(status.pendingAmount > 0 ? status.pendingAmount : null);
+      setGeneratedFavorAmount(status.creditedAmount + status.pendingAmount > 0
+        ? Math.round((status.creditedAmount + status.pendingAmount) * 100) / 100
+        : null);
+      setEffectivePaidAmount(status.effectivePaid);
+      setFavorBalanceDescription("");
+    } catch (applyError) {
+      setFavorBalanceError(
+        applyError instanceof Error
+          ? applyError.message
+          : "No se pudo aplicar el saldo a favor del cliente.",
+      );
+    } finally {
+      setApplyingFavorBalance(false);
+    }
+  }
 
   async function handlePaidCheckChange(payedCheck: boolean) {
     if (!order) return;
@@ -266,6 +389,7 @@ export function OrderResumePage() {
   return (
     <main className="order-resume-window">
       {loading ? <p role="status">Loading order summary…</p> : error ? <p className="table-message error" role="alert">{error}</p> : order ? (
+        <>
         <section className="content-card order-details-page" aria-labelledby="order-resume-title">
           <div className="content-card-header">
             <div>
@@ -343,6 +467,36 @@ export function OrderResumePage() {
                 </button>
               </section>
             )}
+            {favorBalance !== null && favorBalance > 0 && amountLeft !== null && amountLeft > 0 && (
+              <section className="apply-favor-balance" aria-labelledby="resume-apply-favor-title">
+                <div>
+                  <h3 id="resume-apply-favor-title">Aplicar saldo a favor del cliente</h3>
+                  <p>Saldo disponible: <strong>{formatMoney(favorBalance)} MXN</strong>.</p>
+                  <p>Monto del pago: <strong className="favor-balance-applied-amount">{formatMoney(favorBalanceToApply)} MXN</strong></p>
+                  <p>Saldo del cliente después de aplicar: <strong className="favor-balance-remaining-amount">{formatMoney(remainingFavorBalance)} MXN</strong></p>
+                </div>
+                <label>
+                  Descripción (opcional)
+                  <input
+                    type="text"
+                    value={favorBalanceDescription}
+                    onChange={(event) => setFavorBalanceDescription(event.target.value)}
+                    disabled={applyingFavorBalance}
+                    placeholder="Agrega un comentario"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void handleApplyFavorBalance()}
+                  disabled={applyingFavorBalance || favorBalanceToApply <= 0}
+                >
+                  {applyingFavorBalance ? "Aplicando saldo…" : "Aplicar saldo"}
+                </button>
+              </section>
+            )}
+            {favorBalanceError && (
+              <p className="table-message error" role="alert">{favorBalanceError}</p>
+            )}
             {canMarkOrderAsPaid && (
               <label className="order-paid-check">
                 <input
@@ -361,7 +515,7 @@ export function OrderResumePage() {
             {visiblePayments.length === 0 ? <p className="table-message">No payments recorded for this order.</p> : (
               <div className="spreadsheet-wrap">
                 <table className="spreadsheet-table order-payments-table">
-                  <thead><tr><th>Date</th><th>Amount (MXN)</th><th>Type</th><th>Account</th><th>Description</th><th>Status</th></tr></thead>
+                  <thead><tr><th>Date</th><th>Amount (MXN)</th><th>Type</th><th>Account</th><th>Description</th><th>Status</th><th>Actions</th></tr></thead>
                   <tbody>{visiblePayments.map((payment) => (
                     <tr key={payment.id} className={payment.confirmed ? "payment-confirmed" : undefined}>
                       <td>{formatPaymentDate(payment.date)}</td>
@@ -370,6 +524,20 @@ export function OrderResumePage() {
                       <td>{accounts.find((account) => account.id === payment.account)?.name ?? payment.account ?? "—"}</td>
                       <td>{payment.description}</td>
                       <td>{payment.confirmed ? "Confirmed" : "Pending"}</td>
+                      <td>
+                        {!payment.confirmed &&
+                          !payment.centsAdjustment &&
+                          payment.type.trim().toUpperCase() !== "SALDO A FAVOR APLICADO" && (
+                            <button
+                              type="button"
+                              className="ghost payment-confirm-button"
+                              onClick={() => openPaymentEdit(payment)}
+                              disabled={updatingPayment}
+                            >
+                              Edit
+                            </button>
+                          )}
+                      </td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -382,21 +550,116 @@ export function OrderResumePage() {
             {order.products.length === 0 ? <p className="table-message">No products recorded for this order.</p> : (
               <div className="spreadsheet-wrap">
                 <table className="spreadsheet-table order-products-table">
-                  <thead><tr><th>Product name</th><th>Quantity</th><th>Unit price (USD)</th><th>Total dollars (USD)</th><th>Total MXN</th></tr></thead>
+                  <thead><tr><th>Product name</th><th>Quantity</th><th>Unit price (USD)</th><th>Total dollars (USD)</th><th>Total MXN</th><th>Estado</th></tr></thead>
                   <tbody>{order.products.map((product) => (
-                    <tr key={product.id}>
+                    <tr
+                      key={product.id}
+                      className={
+                        product.status === "CANCELADO"
+                          ? "order-product-row-cancelled"
+                          : product.status === "ACTUALIZADO"
+                            ? "order-product-row-updated"
+                            : undefined
+                      }
+                    >
                       <td>{product.productName ?? "—"}</td>
                       <td>{product.quantity ?? "—"}</td>
                       <td>{formatMoney(product.unitPrice)}</td>
                       <td>{formatMoney(productDollars(product))}</td>
                       <td>{formatMoney(productMxn(product, order.changeValue))}</td>
+                      <td>
+                        <select
+                          className="order-product-status"
+                          aria-label={`Cambiar estado de ${product.productName ?? "producto"}`}
+                          value=""
+                          disabled={updatingProductStatusId === product.id}
+                          onChange={(event) => {
+                            if (!event.target.value) return;
+                            void handleUpdateProductStatus(
+                              product,
+                              event.target.value as "NORMAL" | "CANCELADO" | "ACTUALIZADO",
+                            );
+                          }}
+                        >
+                          <option value="">⋯</option>
+                          <option value="ACTUALIZADO">Marcar como actualizado</option>
+                          <option value="CANCELADO">Marcar como eliminado</option>
+                          <option value="NORMAL">Marcar como normal</option>
+                        </select>
+                      </td>
                     </tr>
                   ))}</tbody>
                 </table>
               </div>
             )}
+            {productStatusError && (
+              <p className="table-message error" role="alert">
+                {productStatusError}
+              </p>
+            )}
           </section>
         </section>
+        {editingPayment && (
+          <div className="dialog-backdrop">
+            <section
+              className="dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="edit-resume-payment-title"
+            >
+              <div className="dialog-header">
+                <div>
+                  <p className="eyebrow">Actualizar pago</p>
+                  <h2 id="edit-resume-payment-title">Confirmar nuevo monto</h2>
+                </div>
+                <button
+                  type="button"
+                  className="dialog-close"
+                  aria-label="Cerrar edición de pago"
+                  onClick={() => setEditingPayment(null)}
+                  disabled={updatingPayment}
+                >
+                  ×
+                </button>
+              </div>
+              <div className="dialog-form">
+                <p>Monto actual: <strong>{formatMoney(editingPayment.amount)} MXN</strong></p>
+                <label>
+                  Nuevo monto (MXN)
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={editingPaymentAmount}
+                    onChange={(event) => setEditingPaymentAmount(event.target.value)}
+                    disabled={updatingPayment}
+                  />
+                </label>
+                {paymentUpdateError && (
+                  <p className="table-message error" role="alert">{paymentUpdateError}</p>
+                )}
+                <div className="dialog-actions">
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => setEditingPayment(null)}
+                    disabled={updatingPayment}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleUpdatePayment()}
+                    disabled={updatingPayment}
+                  >
+                    {updatingPayment ? "Actualizando…" : "Confirmar actualización"}
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+        </>
       ) : null}
     </main>
   );

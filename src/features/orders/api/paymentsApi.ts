@@ -125,3 +125,41 @@ export async function confirmOrderPayment(
     body: JSON.stringify({ confirmed: true }),
   });
 }
+
+export async function updateOrderPayment(
+  paymentId: string,
+  payment: {
+    amount: number;
+    type?: string;
+    description?: string | null;
+    date?: string;
+    account?: string | null;
+  },
+): Promise<OrderPayment> {
+  if (!Number.isFinite(payment.amount) || payment.amount <= 0) {
+    throw new Error("Payment amount must be greater than zero.");
+  }
+  if (payment.type !== undefined && !payment.type.trim()) {
+    throw new Error("Payment type is required.");
+  }
+  if (payment.date !== undefined) {
+    const paymentDate = new Date(payment.date);
+    if (Number.isNaN(paymentDate.getTime())) {
+      throw new Error("Payment date must be valid.");
+    }
+  }
+  const body: Record<string, unknown> = { amount: payment.amount };
+  if (payment.type !== undefined) body.type = payment.type.trim();
+  if (payment.description !== undefined) body.description = payment.description?.trim() || null;
+  if (payment.date !== undefined) body.date = new Date(payment.date!).toISOString();
+  if (payment.account !== undefined) body.account = payment.account;
+
+  const data = await backendRequest<PaymentApiRecord>(
+    `/api/payments/${encodeURIComponent(paymentId)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(body),
+    },
+  );
+  return mapPayment(data as unknown as PaymentRecord);
+}

@@ -2,6 +2,7 @@ export type OrderScreenshotProduct = {
   productName: string | null;
   quantity: number | null;
   unitPrice: number | null;
+  status: "NORMAL" | "CANCELADO" | "ACTUALIZADO";
 };
 
 export type OrderScreenshotPayment = {
@@ -204,6 +205,7 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
       totalDollars,
       totalMxn,
       nameLines,
+      status: product.status ?? "NORMAL",
       height: Math.max(82, nameLines.length * 32 + 32),
     };
   });
@@ -236,14 +238,14 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
   });
   const totalPaid = paymentRows.reduce((sum, payment) => sum + payment.amount, 0);
   if (!Number.isFinite(totalPaid)) throw new Error("Couldn't calculate the paid total for the order image.");
-  const rawPendingBalance = data.payedCheck
-    ? 0
-    : Math.round((data.total - totalPaid + Number.EPSILON) * 100) / 100;
-  const generatedFavorBalance = !data.payedCheck && rawPendingBalance < 0;
-  const pendingBalance = data.payedCheck ? 0 : Math.max(0, rawPendingBalance);
-  const generatedFavor = data.payedCheck
-    ? 0
-    : Math.round(Math.max(0, totalPaid - data.total) * 100) / 100;
+  const rawPendingBalance = Math.round(
+    (data.total - totalPaid + Number.EPSILON) * 100,
+  ) / 100;
+  const generatedFavorBalance = rawPendingBalance < 0;
+  const pendingBalance = Math.max(0, rawPendingBalance);
+  const generatedFavor = Math.round(
+    Math.max(0, totalPaid - data.total) * 100,
+  ) / 100;
   let favorNoticeLines: string[] = [];
   if (generatedFavor > 0) {
     context.font = "600 17px Segoe UI, Arial, sans-serif";
@@ -492,6 +494,14 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
   const quantityX =
     contentX + productColumnWidth + quantityColumnWidth / 2;
   for (const row of productRows) {
+    if (row.status === "CANCELADO") {
+      context.fillStyle = "#fdeaea";
+      context.fillRect(contentX, y, contentWidth, row.height);
+    } else if (row.status === "ACTUALIZADO") {
+      context.fillStyle = "#fff5cf";
+      context.fillRect(contentX, y, contentWidth, row.height);
+    }
+
     const textY = y + (row.height - row.nameLines.length * 32) / 2 + 22;
     const rowValueY = y + row.height / 2 + 6;
     context.font = "500 22px Segoe UI, Arial, sans-serif";

@@ -22,6 +22,12 @@ export class OrderProductService {
       if (!/^[-+]?(?:0|[1-9]\d*)(?:\.\d{1,12})?$/.test(unityPrice)) throw new Error("Unity price must be numeric.");
       output.unityPrice = unityPrice;
     }
+    if (input.status !== undefined) {
+      if (!["NORMAL", "CANCELADO", "ACTUALIZADO"].includes(input.status)) {
+        throw new Error("Order product status must be NORMAL, CANCELADO or ACTUALIZADO.");
+      }
+      output.status = input.status;
+    }
     return output;
   }
 }

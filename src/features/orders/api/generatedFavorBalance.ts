@@ -23,3 +23,22 @@ export async function getGeneratedFavorStatus(
     `/api/orders/${encodeURIComponent(orderId)}/favor-status`,
   );
 }
+
+export async function applyFavorBalance(
+  orderId: string,
+  amount: number,
+  description: string | null = null,
+  date: string,
+  accountId: string | null = null,
+): Promise<{ paymentId: string; clientBalance: number }> {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error("The favor balance amount must be greater than zero.");
+  }
+  return backendRequest<{ paymentId: string; clientBalance: number }>(
+    `/api/orders/${encodeURIComponent(orderId)}/apply-favor`,
+    {
+      method: "POST",
+      body: JSON.stringify({ amount, description, date, accountId }),
+    },
+  );
+}

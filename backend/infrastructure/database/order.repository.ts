@@ -43,6 +43,15 @@ export class NeonOrderRepository implements OrderRepository {
     return { paymentId: String(row.payment_id), clientBalance: Number(row.client_balance) };
   }
   async insert(input: CreateOrderInput): Promise<Order> {
+    if (input.sellDateId) {
+      const duplicate = await neonPool.query<{ id: string | number }>(
+        'SELECT id FROM public.orders WHERE client_id = $1 AND sell_date_id = $2 LIMIT 1',
+        [input.clientId, input.sellDateId],
+      );
+      if (duplicate.rows[0]) {
+        throw new Error("This client already has an order for this sell date.");
+      }
+    }
     const r = await neonPool.query<Row>(
       `INSERT INTO public.orders
        (client_id, sell_date_id, internal_number, subtotal, total, payed, comments, payed_check)
