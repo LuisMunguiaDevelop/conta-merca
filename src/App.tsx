@@ -13,7 +13,7 @@ function Gate() {
       <main className="screen">
         <p className="status" role="status">
           <span className="spinner" aria-hidden="true" />
-          Opening your session…
+          Abriendo tu sesión…
         </p>
       </main>
     );

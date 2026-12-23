@@ -22,7 +22,7 @@ export const env = {
   databaseUrl: required("DATABASE_URL"),
   host: process.env.BACKEND_HOST?.trim() || "127.0.0.1",
   port: Number(process.env.BACKEND_PORT || 8787),
-  authRequired: process.env.AUTH_REQUIRED?.trim().toLowerCase() === "true",
+  authRequired: process.env.AUTH_REQUIRED?.trim().toLowerCase() !== "false",
   frontendOrigins: (process.env.FRONTEND_ORIGINS || process.env.FRONTEND_ORIGIN || "http://localhost:1420,http://127.0.0.1:1420")
     .split(",").map((origin) => origin.trim()).filter(Boolean),
 };

@@ -99,7 +99,7 @@ export function AppShell({ title, children, headerContent, hideHeader = false, c
             onClick={() => void handleSignOut()}
             disabled={signingOut}
           >
-            {signingOut ? "Signing out…" : "Sign out"}
+            {signingOut ? "Cerrando sesión…" : "Cerrar sesión"}
           </button>
         </div>}
       </aside>

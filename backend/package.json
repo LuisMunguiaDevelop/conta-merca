@@ -6,6 +6,7 @@
     "dev": "tsx watch bff/server.ts",
     "start": "tsx bff/server.ts",
     "migrate": "tsx infrastructure/database/migrate.ts",
+    "create-user": "tsx scripts/create-user.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -7,7 +7,7 @@ type AuthContextValue = { configured: boolean; authRequired: boolean; loading: b
 const STORAGE_KEY = "conta-merca-auth";
 const AuthContext = createContext<AuthContextValue | null>(null);
 const configured = Boolean(import.meta.env.VITE_BACKEND_URL || window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-const authRequired = import.meta.env.VITE_AUTH_REQUIRED === "true";
+const authRequired = import.meta.env.VITE_AUTH_REQUIRED?.trim().toLowerCase() !== "false";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -49,7 +49,7 @@ export function useAuth() {
 }
 
 function friendlyAuthError(message: string) {
-  if (/invalid email or password/i.test(message)) return "That email or password doesn't match. Try again.";
-  if (/fetch|network|failed to/i.test(message)) return "Couldn't reach the server. Check your connection and try again.";
-  return "Couldn't sign in. Check your email and password, then try again.";
+  if (/invalid email or password/i.test(message)) return "El correo o la contraseña no son correctos.";
+  if (/fetch|network|failed to/i.test(message)) return "No se pudo conectar con el servidor. Revisa tu conexión.";
+  return "No se pudo iniciar sesión. Revisa tu correo y contraseña.";
 }
