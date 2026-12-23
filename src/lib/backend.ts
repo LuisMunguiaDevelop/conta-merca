@@ -1,7 +1,9 @@
 const configuredBaseUrl = import.meta.env.VITE_BACKEND_URL?.trim();
+const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
 const baseUrl = (
-  configuredBaseUrl
-  || (["localhost", "127.0.0.1"].includes(window.location.hostname) ? "http://127.0.0.1:8787" : "")
+  isLocalHost
+    ? (configuredBaseUrl || "http://127.0.0.1:8787")
+    : ""
 ).replace(/\/$/, "");
 
 export class BackendError extends Error {
