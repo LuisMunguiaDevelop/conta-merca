@@ -1,9 +1,19 @@
 import { backendRequest, fromApiRecord, toApiRecord } from "../../../lib/backend";
 import type { Client, NewClient } from "../types";
 
+function mapClient(row: Record<string, unknown>): Client {
+  const client = fromApiRecord<Client>(row);
+  return {
+    id: String(client.id),
+    name: String(client.name ?? ""),
+    phone: String(client.phone ?? ""),
+    favor_balance: Number(client.favor_balance),
+  };
+}
+
 export async function getClients(): Promise<Client[]> {
   const rows = await backendRequest<Record<string, unknown>[]>("/api/clients");
-  return rows.map((row) => fromApiRecord<Client>(row)).sort((a, b) => a.name.localeCompare(b.name));
+  return rows.map(mapClient).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function createClient(client: NewClient): Promise<Client> {
@@ -11,7 +21,7 @@ export async function createClient(client: NewClient): Promise<Client> {
     method: "POST",
     body: JSON.stringify(toApiRecord({ name: client.name, phone: client.phone, favor_balance: "0" })),
   });
-  return fromApiRecord<Client>(data);
+  return mapClient(data);
 }
 
 export async function updateClient(clientId: string, client: NewClient): Promise<Client> {
@@ -21,7 +31,7 @@ export async function updateClient(clientId: string, client: NewClient): Promise
     method: "PUT",
     body: JSON.stringify(toApiRecord({ name: client.name, phone: client.phone, favor_balance: existing.favor_balance })),
   });
-  return fromApiRecord<Client>(data);
+  return mapClient(data);
 }
 
 export async function updateFavorBalance(clientId: string, favorBalance: number): Promise<Client> {
@@ -31,7 +41,7 @@ export async function updateFavorBalance(clientId: string, favorBalance: number)
     method: "PUT",
     body: JSON.stringify(toApiRecord({ name: existing.name, phone: existing.phone, favor_balance: String(favorBalance) })),
   });
-  return fromApiRecord<Client>(data);
+  return mapClient(data);
 }
 
 export async function getFavorBalance(clientId: string): Promise<number> {

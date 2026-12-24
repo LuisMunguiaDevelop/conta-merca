@@ -6,6 +6,7 @@ export type Transfer = {
   charge: number;
   confirmed: boolean;
   payment_id: string | null;
+  bankAccountId: string | null;
 };
 
 export type NewTransfer = {
@@ -13,4 +14,5 @@ export type NewTransfer = {
   description: string;
   amount: number;
   charge: number;
+  bankAccountId?: string;
 };

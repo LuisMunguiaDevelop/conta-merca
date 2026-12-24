@@ -106,7 +106,15 @@ export async function handler(request: IncomingMessage, response: ServerResponse
       send(response, 200, await services.orders.applyFavor(decodeURIComponent(id), amount, description, date, accountId));
       return;
     }
-    if (request.method === "GET" && !id) { send(response, 200, await api.list()); return; }
+    if (request.method === "GET" && !id) {
+      if (resource === "transfers") {
+        const bankAccountId = url.searchParams.get("bankAccountId");
+        send(response, 200, await services.transfers.getTransfers(bankAccountId ?? undefined));
+      } else {
+        send(response, 200, await api.list());
+      }
+      return;
+    }
     if (request.method === "GET" && id) { const result = await api.get(decodeURIComponent(id)); send(response, result ? 200 : 404, result ?? { error: "Not found" }); return; }
     if (request.method === "POST" && !id) { send(response, 201, await api.create(await readBody(request))); return; }
     if (request.method === "PUT" && id) { const result = await api.update(decodeURIComponent(id), await readBody(request)); send(response, result ? 200 : 404, result ?? { error: "Not found" }); return; }

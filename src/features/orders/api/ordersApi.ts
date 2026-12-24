@@ -434,6 +434,8 @@ export async function updateSalesOrderProductStatus(
     method: "PUT",
     body: JSON.stringify({ status }),
   });
+  const orderId = await getProductOrderId(productId);
+  await updateOrderTotals(orderId);
 }
 
 export async function getOrderCountForSellDate(

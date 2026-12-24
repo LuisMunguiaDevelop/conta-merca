@@ -7,6 +7,7 @@ export type Transfer = {
   charge: string;
   confirmed: boolean;
   paymentId: string | null;
+  bankAccountId: string | null;
 };
 export type CreateTransferInput = {
   date?: string | null;
@@ -15,5 +16,6 @@ export type CreateTransferInput = {
   charge?: string;
   confirmed?: boolean;
   paymentId?: string | null;
+  bankAccountId?: string | null;
 };
 export type UpdateTransferInput = Partial<CreateTransferInput>;

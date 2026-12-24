@@ -28,6 +28,8 @@ import {
 } from "../utils/transferImport";
 import { formatTransferAmount } from "../utils/formatTransferAmount";
 import type { NewTransfer, Transfer } from "../types";
+import { getBankAccounts } from "../../configuration/api/bankAccountsApi";
+import type { BankAccount } from "../../configuration/types";
 
 function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
@@ -54,6 +56,10 @@ export function TransfersPage() {
   const [deletingTransferId, setDeletingTransferId] = useState<string | null>(null);
   const [transferToDelete, setTransferToDelete] = useState<Transfer | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
+  const [bankAccountsLoading, setBankAccountsLoading] = useState(true);
+  const [bankAccountsError, setBankAccountsError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function updateManualRow(
@@ -74,9 +80,40 @@ export function TransfersPage() {
 
   useEffect(() => {
     let active = true;
-    async function load() {
+    async function loadBankAccounts() {
       try {
-        const data = await getTransfers();
+        const accounts = await getBankAccounts();
+        if (!active) return;
+        setBankAccounts(accounts);
+        if (!selectedBankAccountId) {
+          const savedId = window.localStorage.getItem("conta-merca.default-bank-account");
+          const savedAccount = accounts.find((account) => account.id === savedId);
+          setSelectedBankAccountId((savedAccount ?? accounts[0])?.id ?? "");
+        }
+      } catch (error) {
+        if (active) setBankAccountsError(getErrorMessage(error, "Couldn't load bank accounts."));
+      } finally {
+        if (active) setBankAccountsLoading(false);
+      }
+    }
+    void loadBankAccounts();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedBankAccountId) {
+      setTransfers([]);
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    async function load() {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const data = await getTransfers(selectedBankAccountId);
         if (active) setTransfers(data);
       } catch (error) {
         if (active) setLoadError(getErrorMessage(error, "Couldn't load transfers."));
@@ -88,7 +125,7 @@ export function TransfersPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [selectedBankAccountId]);
 
   useEffect(() => {
     let active = true;
@@ -121,10 +158,18 @@ export function TransfersPage() {
       setTransfers((current) => current.filter((transfer) => transfer.id !== selectedTransfer.id));
       setSelectedTransfer(null);
       try {
+        const resumeUrl = `#/order-resume?orderId=${encodeURIComponent(payment.orderId)}`;
+        const isTauri = "__TAURI_INTERNALS__" in window || "__TAURI__" in window;
+        if (!isTauri) {
+          const resumeWindow = window.open(resumeUrl, "_blank", "noopener,noreferrer");
+          if (!resumeWindow) {
+            setMessage("Payment confirmed. Pop-up blocked; allow pop-ups to open the order summary.");
+          }
+        } else {
         const label = `order-resume-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const resumeWindow = new WebviewWindow(label, {
           title: "Order summary",
-          url: `index.html#/order-resume?orderId=${encodeURIComponent(payment.orderId)}`,
+          url: `index.html${resumeUrl}`,
           width: 900,
           height: 900,
           minWidth: 480,
@@ -135,6 +180,7 @@ export function TransfersPage() {
           resumeWindow.once("tauri://created", () => resolve());
           resumeWindow.once("tauri://error", (event) => reject(new Error(String(event.payload))));
         });
+        }
       } catch (error) {
         setMessage(`Payment confirmed. ${getErrorMessage(error, "Couldn't open the order summary window.")}`);
       }
@@ -165,11 +211,15 @@ export function TransfersPage() {
   }
 
   async function saveRows(rows: NewTransfer[], sourceName: string) {
+    if (!selectedBankAccountId) {
+      setImportError("Select a bank account before loading transfers.");
+      return;
+    }
     setSaving(true);
     setImportError(null);
     setMessage(null);
     try {
-      const inserted = await createTransfers(rows);
+      const inserted = await createTransfers(rows.map((row) => ({ ...row, bankAccountId: selectedBankAccountId })), selectedBankAccountId);
       setTransfers((current) =>
         [...inserted, ...current].sort((first, second) =>
           second.date.localeCompare(first.date),
@@ -299,8 +349,30 @@ export function TransfersPage() {
     <AppShell title="Confirmar pagos">
       <div className="content-card">
         <div className="content-card-header">
-          <div>
-            <h2 className="eyebrow">Pagos</h2>
+          <div className="transfer-account-selector">
+            <label htmlFor="transfer-bank-account">
+              <span className="eyebrow">Cuenta bancaria</span>
+              <select
+                id="transfer-bank-account"
+                value={selectedBankAccountId}
+                onChange={(event) => {
+                  const accountId = event.target.value;
+                  setSelectedBankAccountId(accountId);
+                  setSelectedTransfer(null);
+                  setImportError(null);
+                  setMessage(null);
+                  if (accountId) window.localStorage.setItem("conta-merca.default-bank-account", accountId);
+                }}
+                disabled={bankAccountsLoading || bankAccounts.length === 0}
+              >
+                {bankAccounts.length === 0 && <option value="">Sin cuentas bancarias</option>}
+                {bankAccounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} - {account.bank_account}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <div className="transfer-load-actions">
             <input
@@ -310,7 +382,7 @@ export function TransfersPage() {
               accept=".xlsx,.xml,application/xml,text/xml,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={(event) => void handleFileChange(event)}
             />
-            <button type="button" onClick={() => fileInputRef.current?.click()} disabled={saving}>
+            <button type="button" onClick={() => fileInputRef.current?.click()} disabled={saving || !selectedBankAccountId}>
               {saving && fileName ? "Cargando…" : "Cargar EXCEL"}
             </button>
             <button
@@ -321,7 +393,7 @@ export function TransfersPage() {
                 setImportError(null);
                 setMessage(null);
               }}
-              disabled={saving}
+              disabled={saving || !selectedBankAccountId}
             >
               {manualOpen ? "Cerrar carga manual" : "Cargar manualmente"}
             </button>
@@ -341,6 +413,7 @@ export function TransfersPage() {
 
         {importError && <p className="table-message error" role="alert">{importError}</p>}
         {deleteError && <p className="table-message error" role="alert">{deleteError}</p>}
+        {bankAccountsError && <p className="table-message error" role="alert">{bankAccountsError}</p>}
         {message && <p className="transfer-success" role="status">{message}</p>}
 
         {loading ? (
@@ -349,8 +422,8 @@ export function TransfersPage() {
           <p className="table-message error" role="alert">{loadError}</p>
         ) : transfers.length === 0 ? (
           <div className="empty-table">
-            <p>No transfers loaded</p>
-            <span>Load a statement file or paste transfer rows manually.</span>
+            <p>No hay transferencias cargadas</p>
+            <span>Carga transferencias para visualizarlas.</span>
           </div>
         ) : (
           <div className="spreadsheet-wrap">

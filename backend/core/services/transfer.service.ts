@@ -2,9 +2,16 @@ import type { CreateTransferInput, Transfer, UpdateTransferInput } from "../enti
 import type { TransferRepository } from "../ports/transfer.repository.js";
 export class TransferService {
   constructor(private readonly repository: TransferRepository) {}
-  getTransfers(): Promise<Transfer[]> { return this.repository.findAll(); }
+  getTransfers(bankAccountId?: string): Promise<Transfer[]> {
+    if (bankAccountId !== undefined) this.validatePositiveId(bankAccountId, "Bank account id");
+    return this.repository.findAll(bankAccountId?.trim());
+  }
   getTransferById(id: string): Promise<Transfer | null> { this.validateId(id); return this.repository.findById(id.trim()); }
-  insertTransfer(input: CreateTransferInput): Promise<Transfer> { return this.repository.insert(this.validateInput(input)); }
+  insertTransfer(input: CreateTransferInput): Promise<Transfer> {
+    const validated = this.validateInput(input);
+    if (!validated.bankAccountId) throw new Error("Bank account id is required.");
+    return this.repository.insert(validated);
+  }
   updateTransfer(id: string, input: UpdateTransferInput): Promise<Transfer | null> { this.validateId(id); return this.repository.update(id.trim(), this.validateInput(input)); }
   deleteTransfer(id: string): Promise<boolean> { this.validateId(id); return this.repository.delete(id.trim()); }
   confirmWithPayment(transferId: string, paymentId: string): Promise<boolean> {
@@ -32,6 +39,16 @@ export class TransferService {
         output.paymentId = input.paymentId.trim();
       }
     }
+    if (input.bankAccountId !== undefined) {
+      if (input.bankAccountId === null) output.bankAccountId = null;
+      else {
+        this.validatePositiveId(input.bankAccountId, "Bank account id");
+        output.bankAccountId = input.bankAccountId.trim();
+      }
+    }
     return output;
+  }
+  private validatePositiveId(id: string, label: string): void {
+    if (!/^[1-9]\d*$/.test(id.trim())) throw new Error(`${label} must be a positive integer.`);
   }
 }

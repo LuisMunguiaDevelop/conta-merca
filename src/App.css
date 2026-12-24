@@ -787,6 +787,15 @@ h1 {
   margin: 0;
 }
 
+.transfer-account-selector label {
+  display: grid;
+  gap: 6px;
+}
+
+.transfer-account-selector select {
+  min-width: 260px;
+}
+
 .transfer-manual-form {
   display: grid;
   gap: 10px;
@@ -1153,6 +1162,26 @@ h1 {
   padding: 2px 4px 12px 2px;
 }
 
+.matching-payments-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 2px;
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.matching-payments-divider::before,
+.matching-payments-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--color-border);
+}
+
 .matching-payment-card {
   display: flex;
   align-items: flex-start;
@@ -1182,6 +1211,11 @@ h1 {
 .matching-payment-status {
   color: #166534;
   font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.matching-payment-account {
+  color: #9a3412 !important;
   font-weight: 700;
 }
 
@@ -3308,6 +3342,37 @@ h1 {
 .payments-summary > div strong {
   font-size: 1.45rem;
   font-variant-numeric: tabular-nums;
+}
+
+.payments-total-paid-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.payments-payment-chip,
+.payments-favor-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem !important;
+  font-weight: 800;
+  letter-spacing: 0.02em !important;
+  text-transform: lowercase !important;
+  white-space: nowrap;
+}
+
+.payments-payment-chip {
+  background: #dcfce7;
+  color: #166534 !important;
+}
+
+.payments-favor-chip {
+  background: #dbeafe;
+  color: #1d4ed8 !important;
+  border: 1px solid #bfdbfe;
 }
 
 .payments-balance-line {

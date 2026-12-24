@@ -26,6 +26,41 @@ export function MatchingPaymentsPanel({
   onSelectPayment,
   onConfirm,
 }: MatchingPaymentsPanelProps) {
+  const sameAccountPayments = payments.filter(
+    (payment) => payment.accountId === transfer.bankAccountId,
+  );
+  const differentAccountPayments = payments.filter(
+    (payment) => payment.accountId !== transfer.bankAccountId,
+  );
+
+  const renderPayment = (payment: MatchingPayment) => (
+    <label
+      key={payment.id}
+      className={`matching-payment-card${selectedPaymentId === payment.id ? " selected" : ""}${payment.confirmed ? " already-confirmed" : ""}`}
+    >
+      <input
+        type="radio"
+        name="matching-payment"
+        value={payment.id}
+        checked={selectedPaymentId === payment.id}
+        onChange={() => onSelectPayment(payment.id)}
+        disabled={payment.confirmed || !payment.orderId || confirming}
+      />
+      <span className="matching-payment-details">
+        <strong>{payment.clientName}</strong>
+        <span>Orden {payment.orderNumber ?? "—"}</span>
+        <span>Fecha de pago: {payment.date ? formatDate(payment.date) : "—"}</span>
+        <span>{formatTransferAmount(payment.amount)} · {payment.type}</span>
+        {payment.accountId !== transfer.bankAccountId && (
+          <span className="matching-payment-account">
+            Cuenta: {payment.accountName}
+          </span>
+        )}
+      </span>
+      {payment.confirmed && <span className="matching-payment-status">Confirmed</span>}
+    </label>
+  );
+
   return (
     <>
       <button className="transfer-panel-backdrop" aria-label="Close matching payments" onClick={onClose} />
@@ -53,28 +88,15 @@ export function MatchingPaymentsPanel({
           <p className="table-message">Ningun pago coincide con esta transferencia.</p>
         ) : (
           <div className="matching-payments-list">
-            {payments.map((payment) => (
-              <label
-                key={payment.id}
-                className={`matching-payment-card${selectedPaymentId === payment.id ? " selected" : ""}${payment.confirmed ? " already-confirmed" : ""}`}
-              >
-                <input
-                  type="radio"
-                  name="matching-payment"
-                  value={payment.id}
-                  checked={selectedPaymentId === payment.id}
-                  onChange={() => onSelectPayment(payment.id)}
-                  disabled={payment.confirmed || !payment.orderId || confirming}
-                />
-                <span className="matching-payment-details">
-                  <strong>{payment.clientName}</strong>
-                  <span>Orden {payment.orderNumber ?? "—"}</span>
-                  <span>Fecha de pago: {payment.date ? formatDate(payment.date) : "—"}</span>
-                  <span>{formatTransferAmount(payment.amount)} · {payment.type}</span>
-                </span>
-                {payment.confirmed && <span className="matching-payment-status">Confirmed</span>}
-              </label>
-            ))}
+            {sameAccountPayments.map(renderPayment)}
+            {differentAccountPayments.length > 0 && (
+              <>
+                <div className="matching-payments-divider">
+                  <span>Otra cuenta bancaria</span>
+                </div>
+                {differentAccountPayments.map(renderPayment)}
+              </>
+            )}
           </div>
         )}
         {error && payments.length > 0 && <p className="table-message error" role="alert">{error}</p>}

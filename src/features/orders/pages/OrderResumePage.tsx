@@ -173,6 +173,12 @@ export function OrderResumePage() {
     (sum, payment) => sum + payment.amount,
     0,
   );
+  const favorPaid = payments
+    .filter((payment) => payment.type.trim().toUpperCase() === "SALDO A FAVOR APLICADO")
+    .reduce((sum, payment) => sum + payment.amount, 0);
+  const moneyPaid = payments
+    .filter((payment) => payment.type.trim().toUpperCase() !== "SALDO A FAVOR APLICADO")
+    .reduce((sum, payment) => sum + payment.amount, 0);
   const visiblePayments = payments.filter(
     (payment) => !payment.centsAdjustment,
   );
@@ -255,6 +261,12 @@ export function OrderResumePage() {
         "conta-merca-order-updated",
         JSON.stringify({ orderId: orderIdFromHash(), at: Date.now() }),
       );
+      const status = await getGeneratedFavorStatus(orderIdFromHash());
+      setPendingGeneratedFavor(status.pendingAmount > 0 ? status.pendingAmount : null);
+      setGeneratedFavorAmount(status.creditedAmount + status.pendingAmount > 0
+        ? Math.round((status.creditedAmount + status.pendingAmount) * 100) / 100
+        : null);
+      setEffectivePaidAmount(status.effectivePaid);
     } catch (updateError) {
       setPaymentUpdateError(getErrorMessage(updateError));
     } finally {
@@ -313,6 +325,12 @@ export function OrderResumePage() {
         "conta-merca-order-updated",
         JSON.stringify({ orderId: orderIdFromHash(), at: Date.now() }),
       );
+      const favorStatus = await getGeneratedFavorStatus(orderIdFromHash());
+      setPendingGeneratedFavor(favorStatus.pendingAmount > 0 ? favorStatus.pendingAmount : null);
+      setGeneratedFavorAmount(favorStatus.creditedAmount + favorStatus.pendingAmount > 0
+        ? Math.round((favorStatus.creditedAmount + favorStatus.pendingAmount) * 100) / 100
+        : null);
+      setEffectivePaidAmount(favorStatus.effectivePaid);
     } catch (statusError) {
       setProductStatusError(getErrorMessage(statusError));
     } finally {
@@ -416,7 +434,17 @@ export function OrderResumePage() {
 
           <section id="resume-payments-panel" className="order-tab-panel order-payments-panel" role="tabpanel" aria-labelledby="resume-payments-tab" hidden={activeTab !== "payments"}>
             <div className="payments-summary">
-              <div><span>Total paid (MXN)</span><strong>{formatMoney(totalPaid)}</strong></div>
+              <div className="payments-total-paid">
+                <span>Total paid (MXN)</span>
+                <div className="payments-total-paid-line">
+                  <strong>{formatMoney(moneyPaid)}</strong>
+                  <span className="payments-payment-chip">con dinero</span>
+                </div>
+                <div className="payments-total-paid-line">
+                  <strong>{formatMoney(favorPaid)}</strong>
+                  <span className="payments-favor-chip">con saldo a favor</span>
+                </div>
+              </div>
               <div>
                 <span>Left (MXN)</span>
                 <div className="payments-balance-line">
@@ -521,7 +549,11 @@ export function OrderResumePage() {
                       <td>{formatPaymentDate(payment.date)}</td>
                       <td className="payments-table-amount">{formatMoney(payment.amount)}</td>
                       <td>{payment.type}</td>
-                      <td>{accounts.find((account) => account.id === payment.account)?.name ?? payment.account ?? "—"}</td>
+                      <td>{
+                        payment.type.trim().toUpperCase() === "SALDO A FAVOR APLICADO"
+                          ? "-"
+                          : accounts.find((account) => account.id === payment.account)?.name ?? payment.account ?? "—"
+                      }</td>
                       <td>{payment.description}</td>
                       <td>{payment.confirmed ? "Confirmed" : "Pending"}</td>
                       <td>

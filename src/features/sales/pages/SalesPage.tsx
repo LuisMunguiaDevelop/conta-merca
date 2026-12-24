@@ -1502,6 +1502,22 @@ export function SalesPage() {
     totalPaid !== null && Number.isFinite(totalPaid)
       ? Math.round((totalPaid + Number.EPSILON) * 100) / 100
       : null;
+  const moneyPaid =
+    loadingPayments || paymentsError !== null
+      ? null
+      : Math.round(
+          (orderPayments
+            .filter((payment) => payment.type.trim().toUpperCase() !== "SALDO A FAVOR APLICADO")
+            .reduce((total, payment) => total + payment.amount, 0) + Number.EPSILON) * 100,
+        ) / 100;
+  const favorPaid =
+    loadingPayments || paymentsError !== null
+      ? null
+      : Math.round(
+          (orderPayments
+            .filter((payment) => payment.type.trim().toUpperCase() === "SALDO A FAVOR APLICADO")
+            .reduce((total, payment) => total + payment.amount, 0) + Number.EPSILON) * 100,
+        ) / 100;
   const visibleOrderPayments = orderPayments.filter(
     (payment) => !payment.centsAdjustment,
   );
@@ -1602,6 +1618,17 @@ export function SalesPage() {
       setEmptyOrderOpen(false);
       setPendingOpenOrderId(orderId);
       setOrdersReloadKey((current) => current + 1);
+      const refreshedOrders = await getSalesOrdersForSellDate(selectedSellDateId);
+      setMatchingOrders(refreshedOrders);
+      const createdOrder = refreshedOrders.find((order) => order.id === orderId);
+      if (createdOrder) {
+        setActiveOrderTab("payments");
+        setSelectedOrder(createdOrder);
+        setOrderCommentsDraft(createdOrder.comments ?? "");
+        setOrderCommentsError(null);
+        setOrderCommentsSaved(false);
+        setPendingOpenOrderId(null);
+      }
     } catch (createError) {
       setEmptyOrderError(getErrorMessage(createError, "No se pudo crear el pedido."));
     } finally { setEmptyOrderSubmitting(false); }
@@ -1842,9 +1869,16 @@ export function SalesPage() {
             hidden={activeOrderTab !== "payments"}
           >
             <div className="payments-summary" aria-live="polite">
-              <div>
+              <div className="payments-total-paid">
                 <span>Total pagado (MXN)</span>
-                <strong>{formatMoney(validTotalPaid)}</strong>
+                <div className="payments-total-paid-line">
+                  <strong>{formatMoney(moneyPaid)}</strong>
+                  <span className="payments-payment-chip">con dinero</span>
+                </div>
+                <div className="payments-total-paid-line">
+                  <strong>{formatMoney(favorPaid)}</strong>
+                  <span className="payments-favor-chip">con saldo a favor</span>
+                </div>
               </div>
               <div>
                 <span>Saldo pendiente (MXN)</span>

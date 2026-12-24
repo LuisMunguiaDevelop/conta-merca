@@ -28,7 +28,7 @@ const IMAGE_WIDTH = 1080;
 const OUTER_PADDING = 48;
 const CARD_PADDING = 64;
 const TOTAL_BOX_HEIGHT = 180;
-const PAYMENT_SUMMARY_HEIGHT = 108;
+const PAYMENT_SUMMARY_HEIGHT = 148;
 const PRODUCT_TABLE_HEADER_HEIGHT = 70;
 
 function formatSpanishPaymentDate(value: string) {
@@ -123,6 +123,47 @@ function wrapText(
   }
   if (line) lines.push(line);
   return lines;
+}
+
+function drawPaidAmountLine(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  maxWidth: number,
+  amount: string,
+  chip: string,
+  chipFill: string,
+  chipColor: string,
+  chipStroke?: string,
+) {
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.font = "800 13px Segoe UI, Arial, sans-serif";
+  const chipWidth = context.measureText(chip).width + 20;
+  const gap = 10;
+  let fontSize = 22;
+  context.font = `700 ${fontSize}px Segoe UI, Arial, sans-serif`;
+  while (fontSize > 14 && context.measureText(amount).width + gap + chipWidth > maxWidth) {
+    fontSize -= 1;
+    context.font = `700 ${fontSize}px Segoe UI, Arial, sans-serif`;
+  }
+  context.fillStyle = "#166534";
+  context.fillText(amount, x, y);
+  const chipX = x + context.measureText(amount).width + gap;
+  const chipY = y;
+  const chipHeight = 24;
+  roundRect(context, chipX, chipY - chipHeight / 2, chipWidth, chipHeight, chipHeight / 2);
+  context.fillStyle = chipFill;
+  context.fill();
+  if (chipStroke) {
+    context.strokeStyle = chipStroke;
+    context.lineWidth = 1;
+    context.stroke();
+  }
+  context.font = "800 13px Segoe UI, Arial, sans-serif";
+  context.fillStyle = chipColor;
+  context.fillText(chip, chipX + 10, chipY + 1);
+  context.textBaseline = "alphabetic";
 }
 
 function roundRect(
@@ -237,7 +278,15 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
     return { amount: payment.amount, date, typeLines, descriptionLines, favorApplied, height };
   });
   const totalPaid = paymentRows.reduce((sum, payment) => sum + payment.amount, 0);
-  if (!Number.isFinite(totalPaid)) throw new Error("Couldn't calculate the paid total for the order image.");
+  const moneyPaid = paymentRows
+    .filter((payment) => !payment.favorApplied)
+    .reduce((sum, payment) => sum + payment.amount, 0);
+  const favorPaid = paymentRows
+    .filter((payment) => payment.favorApplied)
+    .reduce((sum, payment) => sum + payment.amount, 0);
+  if (!Number.isFinite(totalPaid) || !Number.isFinite(moneyPaid) || !Number.isFinite(favorPaid)) {
+    throw new Error("Couldn't calculate the paid total for the order image.");
+  }
   const rawPendingBalance = Math.round(
     (data.total - totalPaid + Number.EPSILON) * 100,
   ) / 100;
@@ -356,38 +405,41 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
 
   const paymentSummaryGap = 16;
   const paymentSummaryWidth = (contentWidth - paymentSummaryGap) / 2;
-  const paymentSummaryCards = [
-    {
-      x: contentX,
-      label: "TOTAL PAGADO (MXN)",
-      amount: totalPaid,
-      fill: "#ecfdf3",
-      stroke: "#bbf7d0",
-      color: "#166534",
-    },
-    {
-      x: contentX + paymentSummaryWidth + paymentSummaryGap,
-      label: "SALDO PENDIENTE (MXN)",
-      amount: pendingBalance,
-      fill: generatedFavorBalance ? "#f3f4f6" : "#fffbeb",
-      stroke: generatedFavorBalance ? "#d1d5db" : "#fde68a",
-      color: generatedFavorBalance ? "#6b7280" : "#92400e",
-    },
-  ];
-  for (const summary of paymentSummaryCards) {
-    roundRect(context, summary.x, y, paymentSummaryWidth, PAYMENT_SUMMARY_HEIGHT, 14);
-    context.fillStyle = summary.fill;
-    context.fill();
-    context.strokeStyle = summary.stroke;
-    context.lineWidth = 1;
-    context.stroke();
-    context.textAlign = "left";
-    context.font = "700 15px Segoe UI, Arial, sans-serif";
-    context.fillStyle = summary.color;
-    context.fillText(summary.label, summary.x + 20, y + 34);
-    context.font = "700 29px Segoe UI, Arial, sans-serif";
-    context.fillText(formatMoney(summary.amount, "MXN"), summary.x + 20, y + 78);
-  }
+  const pendingSummary = {
+    x: contentX + paymentSummaryWidth + paymentSummaryGap,
+    label: "SALDO PENDIENTE (MXN)",
+    amount: pendingBalance,
+    fill: generatedFavorBalance ? "#f3f4f6" : "#fffbeb",
+    stroke: generatedFavorBalance ? "#d1d5db" : "#fde68a",
+    color: generatedFavorBalance ? "#6b7280" : "#92400e",
+  };
+  roundRect(context, contentX, y, paymentSummaryWidth, PAYMENT_SUMMARY_HEIGHT, 14);
+  context.fillStyle = "#ecfdf3";
+  context.fill();
+  context.strokeStyle = "#bbf7d0";
+  context.lineWidth = 1;
+  context.stroke();
+  context.textAlign = "left";
+  context.textBaseline = "alphabetic";
+  context.font = "700 15px Segoe UI, Arial, sans-serif";
+  context.fillStyle = "#166534";
+  context.fillText("TOTAL PAGADO (MXN)", contentX + 20, y + 30);
+  drawPaidAmountLine(context, contentX + 20, y + 68, paymentSummaryWidth - 40, formatMoney(moneyPaid, "MXN"), "con dinero", "#dcfce7", "#166534");
+  drawPaidAmountLine(context, contentX + 20, y + 112, paymentSummaryWidth - 40, formatMoney(favorPaid, "MXN"), "con saldo a favor", "#dbeafe", "#1d4ed8", "#bfdbfe");
+
+  roundRect(context, pendingSummary.x, y, paymentSummaryWidth, PAYMENT_SUMMARY_HEIGHT, 14);
+  context.fillStyle = pendingSummary.fill;
+  context.fill();
+  context.strokeStyle = pendingSummary.stroke;
+  context.lineWidth = 1;
+  context.stroke();
+  context.textAlign = "left";
+  context.textBaseline = "alphabetic";
+  context.font = "700 15px Segoe UI, Arial, sans-serif";
+  context.fillStyle = pendingSummary.color;
+  context.fillText(pendingSummary.label, pendingSummary.x + 20, y + 34);
+  context.font = "700 29px Segoe UI, Arial, sans-serif";
+  context.fillText(formatMoney(pendingSummary.amount, "MXN"), pendingSummary.x + 20, y + 86);
   context.textAlign = "left";
   y += PAYMENT_SUMMARY_HEIGHT + 16;
 

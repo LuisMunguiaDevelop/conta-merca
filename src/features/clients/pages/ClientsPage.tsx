@@ -108,7 +108,7 @@ export function ClientsPage() {
     try {
       const updated = await updateFavorBalance(
         selectedClient.id,
-        selectedClient.favor_balance + amount,
+        (Number(selectedClient.favor_balance) || 0) + amount,
       );
       setClients((current) =>
         current.map((client) => (client.id === updated.id ? updated : client)),

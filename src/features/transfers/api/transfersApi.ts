@@ -1,4 +1,5 @@
 import { backendRequest } from "../../../lib/backend";
+import { getBankAccounts } from "../../configuration/api/bankAccountsApi";
 import type { NewTransfer, Transfer } from "../types";
 
 type TransferRow = {
@@ -9,6 +10,7 @@ type TransferRow = {
   charge: string | number | null;
   confirmed: boolean;
   paymentId: string | null;
+  bankAccountId: string | null;
 };
 type PaymentRow = {
   id: string;
@@ -17,6 +19,7 @@ type PaymentRow = {
   date: string | null;
   type: string | null;
   confirmed: boolean;
+  account: string | null;
 };
 type OrderRow = { id: string; internalNumber: number | null; clientId: string };
 type ClientRow = { id: string; name: string | null };
@@ -30,16 +33,22 @@ export type MatchingPayment = {
   date: string | null;
   type: string;
   confirmed: boolean;
+  accountId: string | null;
+  accountName: string;
 };
 
 export async function getMatchingPayments(amount: number): Promise<MatchingPayment[]> {
-  const [payments, orders, clients] = await Promise.all([
+  const [payments, orders, clients, bankAccounts] = await Promise.all([
     backendRequest<PaymentRow[]>("/api/payments"),
     backendRequest<OrderRow[]>("/api/orders"),
     backendRequest<ClientRow[]>("/api/clients"),
+    getBankAccounts(),
   ]);
   const ordersById = new Map(orders.map((order) => [order.id, order]));
   const clientsById = new Map(clients.map((client) => [client.id, client.name]));
+  const bankAccountsById = new Map(
+    bankAccounts.map((account) => [account.id, `${account.name} - ${account.bank_account}`]),
+  );
   return payments
     .filter((payment) => !payment.confirmed && Number(payment.amount ?? 0) === amount)
     .sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }))
@@ -54,6 +63,10 @@ export async function getMatchingPayments(amount: number): Promise<MatchingPayme
         date: payment.date,
         type: payment.type ?? "—",
         confirmed: payment.confirmed,
+        accountId: payment.account,
+        accountName: payment.account
+          ? bankAccountsById.get(payment.account) ?? "Cuenta bancaria desconocida"
+          : "Sin cuenta bancaria",
       };
     });
 }
@@ -86,16 +99,19 @@ function mapTransfer(row: TransferRow): Transfer {
     charge,
     confirmed: row.confirmed,
     payment_id: row.paymentId,
+    bankAccountId: row.bankAccountId,
   };
 }
 
-export async function getTransfers(): Promise<Transfer[]> {
-  const rows = await backendRequest<TransferRow[]>("/api/transfers");
+export async function getTransfers(bankAccountId: string): Promise<Transfer[]> {
+  if (!bankAccountId) throw new Error("Select a bank account.");
+  const rows = await backendRequest<TransferRow[]>(`/api/transfers?bankAccountId=${encodeURIComponent(bankAccountId)}`);
   return rows.filter((row) => !row.confirmed).map(mapTransfer).sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export async function createTransfers(rows: NewTransfer[]): Promise<Transfer[]> {
+export async function createTransfers(rows: NewTransfer[], bankAccountId: string): Promise<Transfer[]> {
   if (rows.length === 0) throw new Error("Add at least one transfer.");
+  if (!bankAccountId) throw new Error("Select a bank account.");
   const created: Transfer[] = [];
   for (const row of rows) {
     const date = new Date(row.date);
@@ -112,6 +128,7 @@ export async function createTransfers(rows: NewTransfer[]): Promise<Transfer[]> 
         charge: String(row.charge),
         confirmed: false,
         paymentId: null,
+        bankAccountId,
       }),
     });
     created.push(mapTransfer(result));
