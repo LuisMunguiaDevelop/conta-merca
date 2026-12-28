@@ -61,7 +61,7 @@ function getOrderSubtotal(products: SalesOrderProduct[]) {
 }
 
 function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Couldn't load the order summary.";
+  return error instanceof Error ? error.message : "No se pudo cargar el resumen de la orden.";
 }
 
 function orderIdFromHash() {
@@ -126,7 +126,7 @@ export function OrderResumePage() {
 
     async function loadSummary() {
       if (!orderId) {
-        setError("No order was provided for this summary.");
+        setError("No se proporcionó ninguna orden para este resumen.");
         setLoading(false);
         return;
       }
@@ -399,7 +399,7 @@ export function OrderResumePage() {
         clientName: order.clientName,
         products: order.products,
       }], order.sellDate);
-      setCopyMessage("Order copied. Paste it into Excel.");
+      setCopyMessage("Orden copiada. Pégala en Excel.");
     } catch (copyFailure) {
       setCopyError(getErrorMessage(copyFailure));
     }
@@ -407,36 +407,36 @@ export function OrderResumePage() {
 
   return (
     <main className="order-resume-window">
-      {loading ? <p role="status">Loading order summary…</p> : error ? <p className="table-message error" role="alert">{error}</p> : order ? (
+      {loading ? <p role="status">Cargando el resumen de la orden…</p> : error ? <p className="table-message error" role="alert">{error}</p> : order ? (
         <>
         <section className="content-card order-details-page" aria-labelledby="order-resume-title">
           <div className="content-card-header">
             <div>
               <p className="eyebrow">Ventas</p>
-              <h2 id="order-resume-title">Order summary</h2>
+              <h2 id="order-resume-title">Resumen de la orden</h2>
             </div>
             <button type="button" className="ghost" onClick={() => void handleCopyOrderAsExcel()}>
-              Copy as Excel
+              Copiar como Excel
             </button>
           </div>
           <div className="order-details-content">
             <div className="order-details-summary">
-              <div><span>Client</span><strong>{order.clientName ?? "Unknown client"}</strong></div>
-              <div><span>Internal number</span><strong>{order.internalNumber ?? "—"}</strong></div>
+              <div><span>Cliente</span><strong>{order.clientName ?? "Cliente desconocido"}</strong></div>
+              <div><span>Número interno</span><strong>{order.internalNumber ?? "—"}</strong></div>
               <div><span>Subtotal (USD)</span><strong>{formatMoney(getOrderSubtotal(order.products))}</strong></div>
               <div className={paidInFull ? "order-total-paid" : undefined}><span>Total (MXN)</span><strong>{formatMoney(order.total)}</strong></div>
             </div>
           </div>
 
-          <div className="order-tabs" role="tablist" aria-label="Order sections">
-            <button id="resume-payments-tab" type="button" role="tab" className={`order-tab ${activeTab === "payments" ? "active" : ""}`} aria-selected={activeTab === "payments"} aria-controls="resume-payments-panel" onClick={() => setActiveTab("payments")}>Payments</button>
-            <button id="resume-products-tab" type="button" role="tab" className={`order-tab ${activeTab === "products" ? "active" : ""}`} aria-selected={activeTab === "products"} aria-controls="resume-products-panel" onClick={() => setActiveTab("products")}>Products</button>
+          <div className="order-tabs" role="tablist" aria-label="Secciones de la orden">
+            <button id="resume-payments-tab" type="button" role="tab" className={`order-tab ${activeTab === "payments" ? "active" : ""}`} aria-selected={activeTab === "payments"} aria-controls="resume-payments-panel" onClick={() => setActiveTab("payments")}>Pagos</button>
+            <button id="resume-products-tab" type="button" role="tab" className={`order-tab ${activeTab === "products" ? "active" : ""}`} aria-selected={activeTab === "products"} aria-controls="resume-products-panel" onClick={() => setActiveTab("products")}>Productos</button>
           </div>
 
           <section id="resume-payments-panel" className="order-tab-panel order-payments-panel" role="tabpanel" aria-labelledby="resume-payments-tab" hidden={activeTab !== "payments"}>
             <div className="payments-summary">
               <div className="payments-total-paid">
-                <span>Total paid (MXN)</span>
+                <span>Total pagado (MXN)</span>
                 <div className="payments-total-paid-line">
                   <strong>{formatMoney(moneyPaid)}</strong>
                   <span className="payments-payment-chip">con dinero</span>
@@ -447,7 +447,7 @@ export function OrderResumePage() {
                 </div>
               </div>
               <div>
-                <span>Left (MXN)</span>
+                <span>Restante (MXN)</span>
                 <div className="payments-balance-line">
                   <strong>{formatMoney(amountLeft)}</strong>
                   {amountLeft !== null && amountLeft < 0 && (
@@ -463,7 +463,7 @@ export function OrderResumePage() {
                   <strong>{formatMoney(generatedFavorAmount)} MXN</strong>
                 </div>
               )}
-              {paidInFull && <span className="payment-paid-status">Already paid</span>}
+              {paidInFull && <span className="payment-paid-status">Pagada</span>}
             </div>
             <p className="payments-summary-note">Todos los pagos registrados cuentan para el saldo, sin importar su estado de confirmación.</p>
             {copyMessage && <p className="banner" role="status">{copyMessage}</p>}
@@ -472,7 +472,7 @@ export function OrderResumePage() {
             {generatedFavorError && (
               <div className="payments-load-error">
                 <p className="table-message error" role="alert">{generatedFavorError}</p>
-                <button type="button" className="ghost" onClick={() => void syncOrderFavorBalance()}>Retry</button>
+                <button type="button" className="ghost" onClick={() => void syncOrderFavorBalance()}>Reintentar</button>
               </div>
             )}
             {pendingGeneratedFavor !== null && pendingGeneratedFavor > 0 && (
@@ -535,16 +535,16 @@ export function OrderResumePage() {
                   disabled={savingPaidCheck}
                 />
                 <span>
-                  {savingPaidCheck ? "Saving status…" : "Mark order as paid"}
-                  <small>Use this if only a few cents remain to be recorded.</small>
+                  {savingPaidCheck ? "Guardando estado…" : "Marcar orden como pagada"}
+                  <small>Úsalo si solo quedan unos pocos centavos por registrar.</small>
                 </span>
               </label>
             )}
             {paidCheckError && <p className="table-message error" role="alert">{paidCheckError}</p>}
-            {visiblePayments.length === 0 ? <p className="table-message">No payments recorded for this order.</p> : (
+            {visiblePayments.length === 0 ? <p className="table-message">No hay pagos registrados para esta orden.</p> : (
               <div className="spreadsheet-wrap">
                 <table className="spreadsheet-table order-payments-table">
-                  <thead><tr><th>Date</th><th>Amount (MXN)</th><th>Type</th><th>Account</th><th>Description</th><th>Status</th><th>Actions</th></tr></thead>
+                  <thead><tr><th>Fecha</th><th>Monto (MXN)</th><th>Tipo</th><th>Cuenta</th><th>Descripción</th><th>Estado</th><th>Acciones</th></tr></thead>
                   <tbody>{visiblePayments.map((payment) => (
                     <tr key={payment.id} className={payment.confirmed ? "payment-confirmed" : undefined}>
                       <td>{formatPaymentDate(payment.date)}</td>
@@ -556,7 +556,7 @@ export function OrderResumePage() {
                           : accounts.find((account) => account.id === payment.account)?.name ?? payment.account ?? "—"
                       }</td>
                       <td>{payment.description}</td>
-                      <td>{payment.confirmed ? "Confirmed" : "Pending"}</td>
+                      <td>{payment.confirmed ? "Confirmado" : "Pendiente"}</td>
                       <td>
                         {!payment.confirmed &&
                           !payment.centsAdjustment &&
@@ -567,7 +567,7 @@ export function OrderResumePage() {
                               onClick={() => openPaymentEdit(payment)}
                               disabled={updatingPayment}
                             >
-                              Edit
+                              Editar
                             </button>
                           )}
                       </td>
@@ -580,14 +580,14 @@ export function OrderResumePage() {
               orderId={orderIdFromHash()}
               reloadKey={`${summaryReloadKey}-${payments.length}-${generatedFavorAmount}-${favorBalance}`}
             />
-            {favorBalance !== null && favorBalance > 0 && <p className="payments-summary-note">Client favor balance: <strong>{formatMoney(favorBalance)} MXN</strong></p>}
+            {favorBalance !== null && favorBalance > 0 && <p className="payments-summary-note">Saldo a favor del cliente: <strong>{formatMoney(favorBalance)} MXN</strong></p>}
           </section>
 
           <section id="resume-products-panel" className="order-tab-panel" role="tabpanel" aria-labelledby="resume-products-tab" hidden={activeTab !== "products"}>
-            {order.products.length === 0 ? <p className="table-message">No products recorded for this order.</p> : (
+            {order.products.length === 0 ? <p className="table-message">No hay productos registrados para esta orden.</p> : (
               <div className="spreadsheet-wrap">
                 <table className="spreadsheet-table order-products-table">
-                  <thead><tr><th>Product name</th><th>Quantity</th><th>Unit price (USD)</th><th>Total dollars (USD)</th><th>Total MXN</th><th>Estado</th></tr></thead>
+                  <thead><tr><th>Nombre del producto</th><th>Cantidad</th><th>Precio unitario (USD)</th><th>Total en dólares (USD)</th><th>Total en MXN</th><th>Estado</th></tr></thead>
                   <tbody>{order.products.map((product) => (
                     <tr
                       key={product.id}
