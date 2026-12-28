@@ -1,4 +1,4 @@
-import { backendRequest } from "../../../lib/backend";
+import { BackendError, backendRequest } from "../../../lib/backend";
 import type { OrderClient } from "../types";
 
 export type NewOrder = {
@@ -63,6 +63,74 @@ export type NewSalesOrderProduct = {
 
 export type BulkOrderClient = { clientId: string; quantity: number };
 
+type OrderProductRow = {
+  id: string | number;
+  order: string;
+  productName: string | null;
+  quantity: number | null;
+  unityPrice: string | number | null;
+  status?: "NORMAL" | "CANCELADO" | "ACTUALIZADO" | null;
+};
+
+type UnconfirmedProduct =
+  | { orderId: string; previousProductIds: Set<string> }
+  | { orderId: string; productId: string; expectedQuantity: number };
+
+/** What a bulk save already did. Pass the same object when retrying so nothing is added twice. */
+export type BulkSaveProgress = {
+  savedClientIds: Set<string>;
+  createdClientIds: Set<string>;
+  /** Orders whose product was added but whose totals still need updating. */
+  staleTotalOrderIds: Set<string>;
+  /** Requests that failed without telling us whether the product was added. */
+  unconfirmed: Map<string, UnconfirmedProduct>;
+};
+
+export function createBulkSaveProgress(): BulkSaveProgress {
+  return { savedClientIds: new Set(), createdClientIds: new Set(), staleTotalOrderIds: new Set(), unconfirmed: new Map() };
+}
+
+/**
+ * The line a repeated product should be added to. A line with another price is kept apart so its
+ * amount doesn't change, and a line marked as removed is never brought back.
+ */
+function findMatchingLine(rows: OrderProductRow[], orderId: string, product: NewSalesOrderProduct) {
+  const name = product.productName.trim().toLocaleLowerCase();
+  return rows.find((row) =>
+    String(row.order) === orderId &&
+    row.status !== "CANCELADO" &&
+    row.productName?.trim().toLocaleLowerCase() === name &&
+    row.unityPrice !== null &&
+    Number(row.unityPrice) === product.unitPrice
+  );
+}
+
+async function resolveUnconfirmedProducts(product: NewSalesOrderProduct, progress: BulkSaveProgress): Promise<void> {
+  if (!progress.unconfirmed.size) return;
+  const rows = await backendRequest<OrderProductRow[]>("/api/order-products");
+  for (const [clientId, change] of progress.unconfirmed) {
+    const wasSaved = "productId" in change
+      ? rows.some((row) => String(row.id) === change.productId && row.quantity === change.expectedQuantity)
+      : rows.some((row) =>
+        String(row.order) === change.orderId &&
+        !change.previousProductIds.has(String(row.id)) &&
+        row.productName === product.productName.trim()
+      );
+    if (wasSaved) {
+      progress.savedClientIds.add(clientId);
+      progress.staleTotalOrderIds.add(change.orderId);
+    }
+  }
+  progress.unconfirmed.clear();
+}
+
+async function updateStaleTotals(progress: BulkSaveProgress): Promise<void> {
+  for (const orderId of [...progress.staleTotalOrderIds]) {
+    await updateOrderTotals(orderId);
+    progress.staleTotalOrderIds.delete(orderId);
+  }
+}
+
 async function updateOrderTotals(orderId: string): Promise<void> {
   const [order, products] = await Promise.all([
     backendRequest<{ sellDateId: string | null }>(`/api/orders/${encodeURIComponent(orderId)}`),
@@ -125,6 +193,7 @@ export async function addProductToClientOrders(
   sellDateId: string,
   product: NewSalesOrderProduct,
   clients: BulkOrderClient[],
+  progress: BulkSaveProgress,
 ): Promise<{ created: number; updated: number }> {
   if (!clients.length) throw new Error("Add at least one client.");
   if (!/^[1-9]\d*$/.test(sellDateId.trim())) throw new Error("The sell date id must be a positive integer.");
@@ -138,52 +207,84 @@ export async function addProductToClientOrders(
     throw new Error("Every client id must be a positive integer.");
   }
 
-  const orderByClient = new Map<string, string>();
-  const allOrders = await backendRequest<{ id: string; clientId: string; sellDateId: string | null }[]>("/api/orders");
-  for (const order of allOrders) {
-    if (order.sellDateId === sellDateId.trim()) {
-      orderByClient.set(order.clientId, order.id);
+  await resolveUnconfirmedProducts(product, progress);
+  await updateStaleTotals(progress);
+
+  const remainingClients = clients.filter(({ clientId }) => !progress.savedClientIds.has(clientId));
+  if (remainingClients.length) {
+    const orderByClient = new Map<string, string>();
+    const allOrders = await backendRequest<{ id: string; clientId: string; sellDateId: string | null }[]>("/api/orders");
+    for (const order of allOrders) {
+      if (order.sellDateId === sellDateId.trim()) {
+        orderByClient.set(order.clientId, order.id);
+      }
+    }
+    const missingClients = remainingClients.filter(({ clientId }) => !orderByClient.has(clientId));
+    let nextNumber = await getNextInternalNumber(sellDateId);
+
+    for (const client of missingClients) {
+      const created = await backendRequest<{ id: string }>("/api/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          clientId: client.clientId.trim(),
+          sellDateId: sellDateId.trim(),
+          internalNumber: nextNumber++,
+          subtotal: "0",
+          total: "0",
+          payed: "0",
+        }),
+      });
+      orderByClient.set(client.clientId.trim(), created.id);
+      progress.createdClientIds.add(client.clientId);
+    }
+
+    const previousProducts = await backendRequest<OrderProductRow[]>("/api/order-products");
+    const previousProductIds = new Set(previousProducts.map((row) => String(row.id)));
+    for (const client of remainingClients) {
+      const foundOrderId = orderByClient.get(client.clientId.trim());
+      if (!foundOrderId) throw new Error(`Couldn't find or create an order for client ${client.clientId}.`);
+      const orderId = String(foundOrderId);
+      const existingLine = findMatchingLine(previousProducts, orderId, product);
+      let path = "/api/order-products";
+      let request: RequestInit;
+      let change: UnconfirmedProduct;
+      if (existingLine) {
+        path += `/${encodeURIComponent(String(existingLine.id))}`;
+        // Read it again: the list may be old by the time a long save reaches this client.
+        const current = await backendRequest<OrderProductRow>(path);
+        const quantity = (current.quantity ?? 0) + client.quantity;
+        request = { method: "PUT", body: JSON.stringify({ quantity }) };
+        change = { orderId, productId: String(existingLine.id), expectedQuantity: quantity };
+      } else {
+        request = {
+          method: "POST",
+          body: JSON.stringify({
+            order: orderId,
+            productName: product.productName.trim(),
+            quantity: client.quantity,
+            unityPrice: String(product.unitPrice),
+          }),
+        };
+        change = { orderId, previousProductIds };
+      }
+      progress.unconfirmed.set(client.clientId, change);
+      try {
+        await backendRequest(path, request);
+      } catch (error) {
+        // The server answered, so we can check now. If it didn't, the check waits for the retry.
+        if (error instanceof BackendError) {
+          await resolveUnconfirmedProducts(product, progress).catch(() => undefined);
+        }
+        throw error;
+      }
+      progress.unconfirmed.delete(client.clientId);
+      progress.savedClientIds.add(client.clientId);
+      progress.staleTotalOrderIds.add(orderId);
+      await updateStaleTotals(progress);
     }
   }
-  const existingClientIds = new Set(orderByClient.keys());
-  const missingClients = clients.filter(({ clientId }) => !orderByClient.has(clientId));
-  let nextNumber = await getNextInternalNumber(sellDateId);
 
-  for (const client of missingClients) {
-    const created = await backendRequest<{ id: string }>("/api/orders", {
-      method: "POST",
-      body: JSON.stringify({
-        clientId: client.clientId.trim(),
-        sellDateId: sellDateId.trim(),
-        internalNumber: nextNumber++,
-        subtotal: "0",
-        total: "0",
-        payed: "0",
-      }),
-    });
-    orderByClient.set(client.clientId.trim(), created.id);
-  }
-
-  const touchedOrderIds = new Set<string>();
-  for (const client of clients) {
-    const orderId = orderByClient.get(client.clientId.trim());
-    if (!orderId) throw new Error(`Couldn't find or create an order for client ${client.clientId}.`);
-    await backendRequest("/api/order-products", {
-      method: "POST",
-      body: JSON.stringify({
-        order: orderId,
-        productName: product.productName.trim(),
-        quantity: client.quantity,
-        unityPrice: String(product.unitPrice),
-      }),
-    });
-    touchedOrderIds.add(orderId);
-  }
-  for (const orderId of touchedOrderIds) {
-    await updateOrderTotals(orderId);
-  }
-
-  const created = clients.filter(({ clientId }) => !existingClientIds.has(clientId)).length;
+  const created = clients.filter(({ clientId }) => progress.createdClientIds.has(clientId)).length;
   return { created, updated: clients.length - created };
 }
 

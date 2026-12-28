@@ -465,7 +465,7 @@ export function TransfersPage() {
                           setTransferToDelete(transfer);
                         }}
                       >
-                        {deletingTransferId === transfer.id ? "Deleting…" : "Delete"}
+                        {deletingTransferId === transfer.id ? "Eliminando…" : "Eiminar"}
                       </button>
                     </td>
                   </tr>
