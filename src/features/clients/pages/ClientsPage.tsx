@@ -4,12 +4,12 @@ import {
   createClient,
   getClients,
   updateClient,
-  updateFavorBalance,
 } from "../api/clientsApi";
 import { AddClientDialog } from "../components/AddClientDialog";
 import { EditClientDialog } from "../components/EditClientDialog";
 import { ClientSummaryDialog } from "../components/ClientSummaryDialog";
 import { AppIcon } from "../../../shared/components/AppIcon";
+import { addManualFavorCredit } from "../../favor/api/favorApi";
 import type { Client, NewClient } from "../types";
 
 export function ClientsPage() {
@@ -100,25 +100,28 @@ export function ClientsPage() {
   const selectedClient =
     clients.find((client) => client.id === selectedClientId) ?? null;
 
-  async function handleUpdateFavorBalance(amount: number) {
-    if (!selectedClient) return;
+  function setClientBalance(clientId: string, balance: number) {
+    setClients((current) =>
+      current.map((client) => (client.id === clientId ? { ...client, favor_balance: balance } : client)),
+    );
+  }
+
+  async function handleAddFavorBalance(amount: number, description: string) {
+    if (!selectedClient) return false;
 
     setBalanceSubmitting(true);
     setBalanceError(null);
     try {
-      const updated = await updateFavorBalance(
-        selectedClient.id,
-        (Number(selectedClient.favor_balance) || 0) + amount,
-      );
-      setClients((current) =>
-        current.map((client) => (client.id === updated.id ? updated : client)),
-      );
+      const { clientBalance } = await addManualFavorCredit(selectedClient.id, amount, description);
+      setClientBalance(selectedClient.id, clientBalance);
+      return true;
     } catch (error) {
       setBalanceError(
         error instanceof Error
           ? error.message
           : "No se pudo actualizar el saldo a favor.",
       );
+      return false;
     } finally {
       setBalanceSubmitting(false);
     }
@@ -234,7 +237,8 @@ export function ClientsPage() {
           setEditError(null);
           setEditDialogOpen(true);
         }}
-        onSubmit={handleUpdateFavorBalance}
+        onSubmit={handleAddFavorBalance}
+        onBalanceChange={setClientBalance}
       />
       <EditClientDialog
         client={editDialogOpen ? selectedClient : null}

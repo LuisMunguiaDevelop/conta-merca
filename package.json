@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "exports": {
+    "./api-handler": "./api-handler.js"
+  },
   "scripts": {
     "dev": "concurrently --kill-others --names frontend,backend --prefix-colors cyan,green \"vite\" \"npm run dev --prefix backend\"",
     "build": "tsc && vite build",

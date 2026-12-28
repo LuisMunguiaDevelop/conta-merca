@@ -1258,17 +1258,47 @@ h1 {
 }
 
 .sales-date-field {
-  width: min(100%, 360px);
+  flex: 0 1 280px;
+  min-width: 0;
+}
+
+.sales-date-label {
+  color: var(--color-muted);
+  font-size: 0.82rem;
 }
 
 .sales-topbar-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
-  gap: 16px;
+  justify-content: space-between;
+  gap: 14px 16px;
+  width: 100%;
 }
 
-.sales-topbar-controls button {
+.page-header:has(> .sales-topbar-controls) {
+  height: auto;
+  min-height: 82px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.sales-topbar-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.sales-topbar-buttons button,
+.sales-topbar-buttons button.ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
   margin: 0;
+  padding: 0 1rem;
   white-space: nowrap;
 }
 
@@ -1277,25 +1307,79 @@ h1 {
   white-space: nowrap;
 }
 
+.sales-date-control {
+  position: relative;
+  display: block;
+}
+
+.sales-date-control svg {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.sales-date-control svg:last-child {
+  right: 12px;
+  left: auto;
+}
+
+.sales-date-control.newest {
+  color: #166534;
+}
+
+.sales-date-control.older {
+  color: #1d4ed8;
+}
+
 .sales-date-combobox {
   width: 100%;
-  padding: 0.75rem 0.85rem;
-  border: 2px solid;
+  height: 46px;
+  padding: 0 40px 0 42px;
+  color: inherit;
+  border: 1px solid;
   border-radius: 10px;
   font: inherit;
   font-weight: 650;
+  appearance: none;
+  cursor: pointer;
 }
 
-.sales-date-combobox.newest {
-  color: #166534;
+.sales-date-combobox option {
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+.sales-date-control.newest .sales-date-combobox {
   background: #f0fdf4;
-  border-color: #22c55e;
+  border-color: #86efac;
 }
 
-.sales-date-combobox.older {
-  color: #1d4ed8;
-  background: #eff6ff;
-  border-color: #3b82f6;
+.sales-date-control.older .sales-date-combobox {
+  background: var(--color-primary-soft);
+  border-color: #93c5fd;
+}
+
+.sales-date-control .sales-date-combobox:hover,
+.sales-date-control .sales-date-combobox:focus-visible {
+  border-color: currentColor;
+}
+
+.sales-date-combobox:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, 0.22);
+}
+
+@media (max-width: 600px) {
+  .sales-date-field,
+  .sales-topbar-buttons {
+    flex: 1 1 100%;
+  }
+
+  .sales-topbar-buttons button,
+  .sales-topbar-buttons button.ghost {
+    flex: 1 1 auto;
+  }
 }
 
 .sales-order-count {
@@ -2627,15 +2711,56 @@ h1 {
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 18px;
-  padding: 18px 22px;
-  background: var(--color-surface);
+  padding: 20px 22px;
+  background: linear-gradient(100deg, var(--color-primary-soft), var(--color-surface) 60%);
   border: 1px solid var(--color-border);
   border-radius: 14px;
   box-shadow: 0 10px 30px rgba(37, 99, 235, 0.05);
 }
 
-.sales-date-order-actions p {
-  margin-bottom: 3px;
+.sales-date-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.sales-date-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  color: #ffffff;
+  background: var(--color-primary);
+  border-radius: 14px;
+}
+
+.sales-date-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 6px;
+}
+
+.sales-date-value {
+  font-size: 1.45rem;
+  line-height: 1.2;
+}
+
+.sales-date-change-value {
+  padding: 5px 12px;
+  color: var(--color-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.88rem;
+}
+
+.sales-date-change-value strong {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .sales-date-order-buttons {
@@ -2644,8 +2769,14 @@ h1 {
   gap: 10px;
 }
 
-.sales-date-order-buttons button {
+.sales-date-order-buttons button,
+.sales-date-order-buttons button.ghost {
   margin: 0;
+  padding: 0.75rem 1rem;
+}
+
+.sales-date-order-buttons button.ghost:not(:hover) {
+  background: var(--color-surface);
 }
 
 @media (max-width: 600px) {
@@ -3112,6 +3243,29 @@ h1 {
   overflow: auto;
   padding: 20px;
   background: #f3f5f2;
+}
+
+.order-screenshot-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 14px 20px 0;
+}
+
+.order-screenshot-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #243735;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.order-screenshot-options input {
+  width: 16px;
+  height: 16px;
+  accent-color: #147d72;
 }
 
 .order-screenshot-preview img {
@@ -3600,6 +3754,47 @@ h1 {
 
 .apply-favor-balance button {
   margin: 0;
+}
+
+.favor-trace {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 14px 18px;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  font-size: 0.9rem;
+}
+
+.favor-trace h3,
+.favor-trace p {
+  margin: 0;
+}
+
+.favor-trace h3 {
+  font-size: 0.95rem;
+}
+
+.favor-trace ul {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.favor-trace li {
+  overflow-wrap: anywhere;
+}
+
+.favor-trace small {
+  color: var(--color-muted);
+}
+
+.favor-trace .favor-trace-remove {
+  margin: 0 0 0 8px;
+  padding: 2px 10px;
+  font-size: 0.8rem;
 }
 
 .overpayment-favor-prompt {

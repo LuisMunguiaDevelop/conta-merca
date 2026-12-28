@@ -31,6 +31,9 @@ export type SalesOrder = {
   payed: number;
   comments: string | null;
   payedCheck: boolean;
+  /** Favor balance this order generated, and the part not used yet in other orders. */
+  favorCredited: number;
+  favorAvailable: number;
 };
 
 export type SalesOrderProduct = {
@@ -220,7 +223,7 @@ export async function createOrders(orders: NewOrder[]): Promise<void> {
 export async function getSalesOrdersForSellDate(
   sellDateId: string,
 ): Promise<SalesOrder[]> {
-  type OrderRow = { id: string; clientId: string; sellDateId: string | null; internalNumber: number | null; total: string | null; comments: string; payedCheck: boolean };
+  type OrderRow = { id: string; clientId: string; sellDateId: string | null; internalNumber: number | null; total: string | null; comments: string; payedCheck: boolean; favorCredited: string; favorAvailable: string };
   type PaymentRow = { order: string | null; amount: string | null };
   type ClientRow = { id: string; name: string };
   const [allOrders, payments, clients] = await Promise.all([
@@ -263,6 +266,8 @@ export async function getSalesOrdersForSellDate(
       payed,
       comments: order.comments,
       payedCheck: order.payedCheck ?? false,
+      favorCredited: Number(order.favorCredited),
+      favorAvailable: Number(order.favorAvailable),
     };
   });
 }
@@ -287,6 +292,8 @@ export async function getSalesOrderById(orderId: string): Promise<SalesOrder> {
     payed: string | number;
     comments: string;
     payedCheck: boolean;
+    favorCredited: string;
+    favorAvailable: string;
   };
   const order = await backendRequest<OrderRow>(`/api/orders/${encodeURIComponent(orderId)}`);
   const total = order.total === null ? null : Number(order.total);
@@ -302,6 +309,8 @@ export async function getSalesOrderById(orderId: string): Promise<SalesOrder> {
     payed: Number(order.payed),
     comments: order.comments,
     payedCheck: order.payedCheck ?? false,
+    favorCredited: Number(order.favorCredited),
+    favorAvailable: Number(order.favorAvailable),
   };
 }
 

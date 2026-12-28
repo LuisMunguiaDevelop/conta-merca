@@ -25,21 +25,9 @@ export async function createClient(client: NewClient): Promise<Client> {
 }
 
 export async function updateClient(clientId: string, client: NewClient): Promise<Client> {
-  const existing = (await getClients()).find((item) => item.id === clientId);
-  if (!existing) throw new Error(`Couldn't find client ${clientId}.`);
   const data = await backendRequest<Record<string, unknown>>(`/api/clients/${encodeURIComponent(clientId)}`, {
     method: "PUT",
-    body: JSON.stringify(toApiRecord({ name: client.name, phone: client.phone, favor_balance: existing.favor_balance })),
-  });
-  return mapClient(data);
-}
-
-export async function updateFavorBalance(clientId: string, favorBalance: number): Promise<Client> {
-  const existing = (await getClients()).find((item) => item.id === clientId);
-  if (!existing) throw new Error(`Couldn't find client ${clientId}.`);
-  const data = await backendRequest<Record<string, unknown>>(`/api/clients/${encodeURIComponent(clientId)}`, {
-    method: "PUT",
-    body: JSON.stringify(toApiRecord({ name: existing.name, phone: existing.phone, favor_balance: String(favorBalance) })),
+    body: JSON.stringify(toApiRecord({ name: client.name, phone: client.phone })),
   });
   return mapClient(data);
 }

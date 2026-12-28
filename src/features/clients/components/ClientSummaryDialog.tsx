@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import type { Client } from "../types";
+import { ClientFavorSources } from "../../favor/components/ClientFavorSources";
 import { AppIcon } from "../../../shared/components/AppIcon";
 
 type ClientSummaryDialogProps = {
@@ -8,7 +9,9 @@ type ClientSummaryDialogProps = {
   error: string | null;
   onClose: () => void;
   onEdit: () => void;
-  onSubmit: (amount: number) => Promise<void>;
+  /** Resolves to true when the balance was saved. */
+  onSubmit: (amount: number, description: string) => Promise<boolean>;
+  onBalanceChange: (clientId: string, balance: number) => void;
 };
 
 function formatFavorBalance(value: number) {
@@ -27,13 +30,16 @@ export function ClientSummaryDialog({
   onClose,
   onEdit,
   onSubmit,
+  onBalanceChange,
 }: ClientSummaryDialogProps) {
   const amountInputRef = useRef<HTMLInputElement>(null);
   const [amount, setAmount] = useState("");
+  const [description, setDescription] = useState("");
 
   useEffect(() => {
     if (!client) return;
     setAmount("");
+    setDescription("");
     window.requestAnimationFrame(() => amountInputRef.current?.focus());
   }, [client?.id]);
 
@@ -53,9 +59,10 @@ export function ClientSummaryDialog({
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     const value = Number(amount);
-    if (!Number.isFinite(value) || value <= 0) return;
-    await onSubmit(value);
+    if (!Number.isFinite(value) || value <= 0 || !description.trim()) return;
+    if (!(await onSubmit(value, description.trim()))) return;
     setAmount("");
+    setDescription("");
   }
 
   const isSettingBalance = client.favor_balance === 0;
@@ -120,6 +127,14 @@ export function ClientSummaryDialog({
             </button>
           </div>
 
+          <ClientFavorSources
+            key={client.id}
+            clientId={client.id}
+            balance={client.favor_balance}
+            disabled={submitting}
+            onBalanceChange={onBalanceChange}
+          />
+
           <form
             className="dialog-form client-balance-form"
             onSubmit={handleSubmit}
@@ -136,6 +151,17 @@ export function ClientSummaryDialog({
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 placeholder="0.00"
+                required
+                disabled={submitting}
+              />
+            </label>
+            <label>
+              Comentario
+              <input
+                type="text"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Ej. Saldo de Excel, noviembre"
                 required
                 disabled={submitting}
               />
@@ -161,6 +187,7 @@ export function ClientSummaryDialog({
                 disabled={
                   submitting ||
                   !amount ||
+                  !description.trim() ||
                   !Number.isFinite(Number(amount)) ||
                   Number(amount) <= 0
                 }

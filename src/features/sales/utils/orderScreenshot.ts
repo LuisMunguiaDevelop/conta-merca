@@ -22,6 +22,9 @@ export type OrderScreenshotData = {
   payments: OrderScreenshotPayment[];
   favorBalance: number;
   products: OrderScreenshotProduct[];
+  showPendingBalance?: boolean;
+  showLatestFavorApplied?: boolean;
+  showGeneratedFavor?: boolean;
 };
 
 const IMAGE_WIDTH = 1080;
@@ -125,47 +128,6 @@ function wrapText(
   return lines;
 }
 
-function drawPaidAmountLine(
-  context: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  maxWidth: number,
-  amount: string,
-  chip: string,
-  chipFill: string,
-  chipColor: string,
-  chipStroke?: string,
-) {
-  context.textAlign = "left";
-  context.textBaseline = "middle";
-  context.font = "800 13px Segoe UI, Arial, sans-serif";
-  const chipWidth = context.measureText(chip).width + 20;
-  const gap = 10;
-  let fontSize = 22;
-  context.font = `700 ${fontSize}px Segoe UI, Arial, sans-serif`;
-  while (fontSize > 14 && context.measureText(amount).width + gap + chipWidth > maxWidth) {
-    fontSize -= 1;
-    context.font = `700 ${fontSize}px Segoe UI, Arial, sans-serif`;
-  }
-  context.fillStyle = "#166534";
-  context.fillText(amount, x, y);
-  const chipX = x + context.measureText(amount).width + gap;
-  const chipY = y;
-  const chipHeight = 24;
-  roundRect(context, chipX, chipY - chipHeight / 2, chipWidth, chipHeight, chipHeight / 2);
-  context.fillStyle = chipFill;
-  context.fill();
-  if (chipStroke) {
-    context.strokeStyle = chipStroke;
-    context.lineWidth = 1;
-    context.stroke();
-  }
-  context.font = "800 13px Segoe UI, Arial, sans-serif";
-  context.fillStyle = chipColor;
-  context.fillText(chip, chipX + 10, chipY + 1);
-  context.textBaseline = "alphabetic";
-}
-
 function roundRect(
   context: CanvasRenderingContext2D,
   x: number,
@@ -258,7 +220,25 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
     throw new Error("Couldn't calculate the order total in dollars.");
   }
 
-  const paymentRows = data.payments.map((payment) => {
+  const favorPayments = data.payments
+    .filter((payment) => payment.type.trim().toLocaleLowerCase("es-MX") === "saldo a favor aplicado")
+    .sort((first, second) => {
+      const firstDate = new Date(first.date).getTime();
+      const secondDate = new Date(second.date).getTime();
+      return secondDate - firstDate;
+    });
+  const latestFavorPayment = favorPayments[0] ?? null;
+  const screenshotPayments = data.showLatestFavorApplied
+    ? data.payments.filter((payment) => {
+        const isFavorApplied =
+          payment.type.trim().toLocaleLowerCase("es-MX") === "saldo a favor aplicado";
+        return !isFavorApplied || payment === latestFavorPayment;
+      })
+    : data.payments.filter(
+        (payment) =>
+          payment.type.trim().toLocaleLowerCase("es-MX") !== "saldo a favor aplicado",
+      );
+  const paymentRows = screenshotPayments.map((payment) => {
     if (!Number.isFinite(payment.amount) || payment.amount <= 0 || !payment.type.trim()) {
       throw new Error("A payment has an invalid amount or type.");
     }
@@ -277,14 +257,8 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
     const height = Math.max(82, 48 + typeLines.length * 23 + descriptionLines.length * 19);
     return { amount: payment.amount, date, typeLines, descriptionLines, favorApplied, height };
   });
-  const totalPaid = paymentRows.reduce((sum, payment) => sum + payment.amount, 0);
-  const moneyPaid = paymentRows
-    .filter((payment) => !payment.favorApplied)
-    .reduce((sum, payment) => sum + payment.amount, 0);
-  const favorPaid = paymentRows
-    .filter((payment) => payment.favorApplied)
-    .reduce((sum, payment) => sum + payment.amount, 0);
-  if (!Number.isFinite(totalPaid) || !Number.isFinite(moneyPaid) || !Number.isFinite(favorPaid)) {
+  const totalPaid = data.payments.reduce((sum, payment) => sum + payment.amount, 0);
+  if (!Number.isFinite(totalPaid)) {
     throw new Error("Couldn't calculate the paid total for the order image.");
   }
   const rawPendingBalance = Math.round(
@@ -296,7 +270,7 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
     Math.max(0, totalPaid - data.total) * 100,
   ) / 100;
   let favorNoticeLines: string[] = [];
-  if (generatedFavor > 0) {
+  if (generatedFavor > 0 && data.showGeneratedFavor !== false) {
     context.font = "600 17px Segoe UI, Arial, sans-serif";
     favorNoticeLines = wrapText(
       context,
@@ -308,13 +282,16 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
     ? paymentRows.reduce((sum, payment) => sum + payment.height, 0) + (paymentRows.length - 1) * 10
     : 68;
   const favorNoticeHeight = favorNoticeLines.length ? favorNoticeLines.length * 26 + 32 : 0;
+  const showPendingBalance = data.showPendingBalance === true;
+  const pendingSummaryHeight = showPendingBalance ? PAYMENT_SUMMARY_HEIGHT : 0;
+  const pendingSummarySpacing = showPendingBalance ? 16 : 0;
 
   const clientName = data.clientName.trim();
   context.font = "700 44px Segoe UI, Arial, sans-serif";
   const clientLines = wrapText(context, clientName, contentWidth);
   const tableTop =
     48 + 52 + clientLines.length * 58 + 48 + TOTAL_BOX_HEIGHT + 40 +
-    48 + PAYMENT_SUMMARY_HEIGHT + 16 + paymentRowsHeight +
+    48 + pendingSummaryHeight + pendingSummarySpacing + paymentRowsHeight +
     (favorNoticeHeight ? favorNoticeHeight + 16 : 0) + 36 + 48;
   const tableHeight =
     PRODUCT_TABLE_HEADER_HEIGHT +
@@ -403,45 +380,30 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
   context.fillText("Pagos", contentX, y + 26);
   y += 48;
 
-  const paymentSummaryGap = 16;
-  const paymentSummaryWidth = (contentWidth - paymentSummaryGap) / 2;
   const pendingSummary = {
-    x: contentX + paymentSummaryWidth + paymentSummaryGap,
     label: "SALDO PENDIENTE (MXN)",
     amount: pendingBalance,
     fill: generatedFavorBalance ? "#f3f4f6" : "#fffbeb",
     stroke: generatedFavorBalance ? "#d1d5db" : "#fde68a",
     color: generatedFavorBalance ? "#6b7280" : "#92400e",
   };
-  roundRect(context, contentX, y, paymentSummaryWidth, PAYMENT_SUMMARY_HEIGHT, 14);
-  context.fillStyle = "#ecfdf3";
-  context.fill();
-  context.strokeStyle = "#bbf7d0";
-  context.lineWidth = 1;
-  context.stroke();
-  context.textAlign = "left";
-  context.textBaseline = "alphabetic";
-  context.font = "700 15px Segoe UI, Arial, sans-serif";
-  context.fillStyle = "#166534";
-  context.fillText("TOTAL PAGADO (MXN)", contentX + 20, y + 30);
-  drawPaidAmountLine(context, contentX + 20, y + 68, paymentSummaryWidth - 40, formatMoney(moneyPaid, "MXN"), "con dinero", "#dcfce7", "#166534");
-  drawPaidAmountLine(context, contentX + 20, y + 112, paymentSummaryWidth - 40, formatMoney(favorPaid, "MXN"), "con saldo a favor", "#dbeafe", "#1d4ed8", "#bfdbfe");
-
-  roundRect(context, pendingSummary.x, y, paymentSummaryWidth, PAYMENT_SUMMARY_HEIGHT, 14);
-  context.fillStyle = pendingSummary.fill;
-  context.fill();
-  context.strokeStyle = pendingSummary.stroke;
-  context.lineWidth = 1;
-  context.stroke();
-  context.textAlign = "left";
-  context.textBaseline = "alphabetic";
-  context.font = "700 15px Segoe UI, Arial, sans-serif";
-  context.fillStyle = pendingSummary.color;
-  context.fillText(pendingSummary.label, pendingSummary.x + 20, y + 34);
-  context.font = "700 29px Segoe UI, Arial, sans-serif";
-  context.fillText(formatMoney(pendingSummary.amount, "MXN"), pendingSummary.x + 20, y + 86);
-  context.textAlign = "left";
-  y += PAYMENT_SUMMARY_HEIGHT + 16;
+  if (showPendingBalance) {
+    roundRect(context, contentX, y, contentWidth, PAYMENT_SUMMARY_HEIGHT, 14);
+    context.fillStyle = pendingSummary.fill;
+    context.fill();
+    context.strokeStyle = pendingSummary.stroke;
+    context.lineWidth = 1;
+    context.stroke();
+    context.textAlign = "left";
+    context.textBaseline = "alphabetic";
+    context.font = "700 15px Segoe UI, Arial, sans-serif";
+    context.fillStyle = pendingSummary.color;
+    context.fillText(pendingSummary.label, contentX + 20, y + 34);
+    context.font = "700 29px Segoe UI, Arial, sans-serif";
+    context.fillText(formatMoney(pendingSummary.amount, "MXN"), contentX + 20, y + 86);
+    context.textAlign = "left";
+    y += PAYMENT_SUMMARY_HEIGHT + 16;
+  }
 
   if (paymentRows.length === 0) {
     roundRect(context, contentX, y, contentWidth, paymentRowsHeight, 12);

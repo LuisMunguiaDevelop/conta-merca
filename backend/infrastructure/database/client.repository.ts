@@ -58,10 +58,10 @@ export class NeonClientRepository implements ClientRepository {
   ): Promise<Client | null> {
     const result = await neonPool.query<ClientRow>(
       `UPDATE public.clients
-       SET name = $2, phone = $3, favor_balance = $4
+       SET name = $2, phone = $3
        WHERE id = $1
        RETURNING id, name, phone, favor_balance`,
-      [id, input.name, input.phone, input.favorBalance],
+      [id, input.name, input.phone],
     );
 
     const row = result.rows[0];

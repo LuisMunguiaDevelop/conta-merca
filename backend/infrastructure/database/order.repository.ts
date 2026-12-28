@@ -1,8 +1,14 @@
 import type { CreateOrderInput, Order, UpdateOrderInput } from "../../core/entities/order.js";
 import type { OrderRepository } from "../../core/ports/order.repository.js";
 import { neonPool } from "./neon.js";
-type Row = { id: string | number; client_id: string; sell_date_id: string | number | null; internal_number: number | null; subtotal: string | number; total: string | number | null; payed: string | number | null; comments: string | null; payed_check: boolean | null };
-const select = "SELECT id, client_id, sell_date_id, internal_number, subtotal, total, payed, comments, payed_check FROM public.orders";
+type Row = { id: string | number; client_id: string; sell_date_id: string | number | null; internal_number: number | null; subtotal: string | number; total: string | number | null; payed: string | number | null; comments: string | null; payed_check: boolean | null; favor_credited?: string | number; favor_available?: string | number };
+const select = `SELECT id, client_id, sell_date_id, internal_number, subtotal, total, payed, comments, payed_check,
+  COALESCE(f.credited_amount, 0) AS favor_credited,
+  COALESCE(f.credited_amount, 0) - COALESCE(u.amount, 0) AS favor_available
+  FROM public.orders
+  LEFT JOIN public.order_favor_credits f ON f.order_id = orders.id
+  LEFT JOIN (SELECT source_order_id, SUM(amount) AS amount FROM public.order_favor_allocations GROUP BY source_order_id) u
+    ON u.source_order_id = orders.id`;
 export class NeonOrderRepository implements OrderRepository {
   async findAll(): Promise<Order[]> { const r = await neonPool.query<Row>(`${select} ORDER BY id`); return r.rows.map(row => this.mapRow(row)); }
   async findById(id: string): Promise<Order | null> { const r = await neonPool.query<Row>(`${select} WHERE id = $1`, [id]); return r.rows[0] ? this.mapRow(r.rows[0]) : null; }
@@ -81,8 +87,8 @@ export class NeonOrderRepository implements OrderRepository {
     if (!fields.length) return this.findById(id);
     values.push(id);
     const r = await neonPool.query<Row>(`UPDATE public.orders SET ${fields.join(", ")} WHERE id = $${values.length} RETURNING id, client_id, sell_date_id, internal_number, subtotal, total, payed, comments, payed_check`, values);
-    return r.rows[0] ? this.mapRow(r.rows[0]) : null;
+    return r.rows[0] ? this.findById(id) : null;
   }
   async delete(id: string): Promise<boolean> { const r = await neonPool.query("DELETE FROM public.orders WHERE id = $1", [id]); return (r.rowCount ?? 0) > 0; }
-  private mapRow(row: Row): Order { return { id:String(row.id), clientId:String(row.client_id), sellDateId:row.sell_date_id === null ? null : String(row.sell_date_id), internalNumber:row.internal_number, subtotal:String(row.subtotal), total:row.total === null ? null : String(row.total), payed:row.payed === null ? "0" : String(row.payed), comments:row.comments ?? "", payedCheck:row.payed_check ?? false }; }
+  private mapRow(row: Row): Order { return { id:String(row.id), clientId:String(row.client_id), sellDateId:row.sell_date_id === null ? null : String(row.sell_date_id), internalNumber:row.internal_number, subtotal:String(row.subtotal), total:row.total === null ? null : String(row.total), payed:row.payed === null ? "0" : String(row.payed), comments:row.comments ?? "", payedCheck:row.payed_check ?? false, favorCredited:String(row.favor_credited ?? "0"), favorAvailable:String(row.favor_available ?? "0") }; }
 }

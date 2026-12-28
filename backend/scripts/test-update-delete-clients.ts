@@ -18,7 +18,6 @@ try {
   const updated = await service.updateClient(inserted.id, {
     name: `${testName} actualizado`,
     phone: "555-0201",
-    favorBalance: "25.50",
   });
 
   if (!updated) {
@@ -29,7 +28,7 @@ try {
   if (
     updated.name !== `${testName} actualizado`
     || updated.phone !== "555-0201"
-    || updated.favorBalance !== "25.50"
+    || Number(updated.favorBalance) !== 10
   ) {
     throw new Error("Update test: returned values do not match.");
   }
@@ -50,7 +49,6 @@ try {
   const missingUpdate = await service.updateClient(inserted.id, {
     name: "No debe existir",
     phone: "555-9999",
-    favorBalance: "1.00",
   });
   if (missingUpdate !== null) {
     throw new Error("Update test: unexpected result for missing client.");

@@ -3,6 +3,7 @@ import { env } from "../config/env.js";
 import { AuthService } from "../core/services/auth.service.js";
 import { BankAccountService } from "../core/services/bank-account.service.js";
 import { ClientService } from "../core/services/client.service.js";
+import { FavorService } from "../core/services/favor.service.js";
 import { OrderProductService } from "../core/services/order-product.service.js";
 import { OrderService } from "../core/services/order.service.js";
 import { PaymentService } from "../core/services/payment.service.js";
@@ -12,6 +13,7 @@ import { TransferService } from "../core/services/transfer.service.js";
 import { NeonAuthRepository } from "../infrastructure/database/auth.repository.js";
 import { NeonBankAccountRepository } from "../infrastructure/database/bank-account.repository.js";
 import { NeonClientRepository } from "../infrastructure/database/client.repository.js";
+import { NeonFavorRepository } from "../infrastructure/database/favor.repository.js";
 import { NeonOrderProductRepository } from "../infrastructure/database/order-product.repository.js";
 import { NeonOrderRepository } from "../infrastructure/database/order.repository.js";
 import { NeonPaymentRepository } from "../infrastructure/database/payment.repository.js";
@@ -30,6 +32,7 @@ const services = {
   payments: new PaymentService(new NeonPaymentRepository()),
   transfers: new TransferService(new NeonTransferRepository()),
 };
+const favor = new FavorService(new NeonFavorRepository());
 const auth = new AuthService(new NeonAuthRepository());
 type Resource = keyof typeof services;
 type OperationSet = { list: () => Promise<unknown[]>; get: (id: string) => Promise<unknown>; create: (body: Record<string, unknown>) => Promise<unknown>; update: (id: string, body: Record<string, unknown>) => Promise<unknown>; delete: (id: string) => Promise<boolean> };
@@ -72,12 +75,32 @@ export async function handler(request: IncomingMessage, response: ServerResponse
     if (url.pathname === "/api/auth/login" && request.method === "POST") { send(response, 200, await auth.login(await readBody(request) as never)); return; }
     if (url.pathname === "/api/auth/logout" && request.method === "POST") { await auth.logout(bearer(request)); send(response, 204, null); return; }
     if (url.pathname === "/api/auth/session" && request.method === "GET") { const user = await auth.validateSession(bearer(request)); send(response, user ? 200 : 401, user ?? { error: "Unauthorized" }); return; }
-    const match = /^\/api\/([a-z-]+)(?:\/([^/]+))?(?:\/(confirm|sync-favor|apply-favor|favor-status))?$/.exec(url.pathname);
-    if (!match || !Object.hasOwn(operations, match[1])) { send(response, 404, { error: "Not found" }); return; }
+    const match = /^\/api\/([a-z-]+)(?:\/([^/]+))?(?:\/(confirm|sync-favor|apply-favor|favor-status|favor-trace))?$/.exec(url.pathname);
+    const isFavorCredits = url.pathname === "/api/favor-credits";
+    if (!match || (!isFavorCredits && !Object.hasOwn(operations, match[1]))) { send(response, 404, { error: "Not found" }); return; }
     const resource = match[1] as Resource; const id = match[2]; const api = operations[resource];
     if (env.authRequired) {
       const user = await auth.validateSession(bearer(request));
       if (!user) { send(response, 401, { error: "Unauthorized" }); return; }
+    }
+    if (isFavorCredits) {
+      if (request.method === "GET") {
+        send(response, 200, await favor.getClientSources(url.searchParams.get("clientId") ?? ""));
+      } else if (request.method === "POST") {
+        const body = await readBody(request);
+        send(response, 201, await favor.addManualCredit(
+          String(body.clientId ?? ""), Number(body.amount), typeof body.description === "string" ? body.description : "",
+        ));
+      } else if (request.method === "DELETE") {
+        send(response, 200, await favor.removeManualCredit(url.searchParams.get("id") ?? ""));
+      } else {
+        send(response, 405, { error: "Method not allowed" });
+      }
+      return;
+    }
+    if (resource === "orders" && id && url.pathname.endsWith("/favor-trace") && request.method === "GET") {
+      send(response, 200, await favor.getOrderTrace(decodeURIComponent(id)));
+      return;
     }
     if (resource === "transfers" && id && url.pathname.endsWith("/confirm") && request.method === "POST") {
       const body = await readBody(request);

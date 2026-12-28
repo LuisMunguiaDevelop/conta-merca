@@ -11,7 +11,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { AppShell } from "../../../shared/layout/AppShell";
 import { formatDate } from "../../../shared/utils/formatDate";
 import { createOrderScreenshot } from "../utils/orderScreenshot";
-import { createImpaymentsReport } from "../utils/impaymentsReport";
+import { createImpaymentsReport, type ImpaymentReportRow } from "../utils/impaymentsReport";
 import { copyOrdersAsExcel } from "../../orders/utils/copyOrdersAsExcel";
 import {
   createSalesOrderProduct,
@@ -39,6 +39,7 @@ import {
   getGeneratedFavorStatus,
   syncGeneratedFavorBalance,
 } from "../../orders/api/generatedFavorBalance";
+import { OrderFavorTrace } from "../../favor/components/OrderFavorTrace";
 import { getFavorBalance } from "../../clients/api/clientsApi";
 import { getBankAccounts } from "../../configuration/api/bankAccountsApi";
 import { backendRequest } from "../../../lib/backend";
@@ -67,12 +68,16 @@ const ORDER_PAYMENT_FILTERS: { id: OrderPaymentFilter; label: string }[] = [
   { id: "favor", label: "Generó saldo a favor" },
 ];
 
-function getOrderPaymentStatus(order: SalesOrder): Exclude<OrderPaymentFilter, "all"> {
-  if (order.total !== null && order.payed > order.total) return "favor";
+/** Money that still counts for this order: what it gave away as favor balance no longer does. */
+function getEffectivePaid(order: SalesOrder) {
+  return Math.max(Math.round((order.payed - order.favorCredited) * 100) / 100, 0);
+}
+
+function getOrderPaymentStatus(order: SalesOrder): "paid" | "unpaid" | "partial" {
+  const paid = getEffectivePaid(order);
   if (order.payedCheck) return "paid";
-  if (order.payed <= 0) return "unpaid";
-  if (order.total !== null && order.payed >= order.total) return "paid";
-  return "partial";
+  if (order.total !== null && paid >= order.total && (paid > 0 || order.favorCredited > 0)) return "paid";
+  return paid <= 0 ? "unpaid" : "partial";
 }
 
 function matchesOrderPaymentFilter(
@@ -80,8 +85,8 @@ function matchesOrderPaymentFilter(
   filter: OrderPaymentFilter,
 ) {
   if (filter === "all") return true;
-  if (filter === "paid") {
-    return order.payedCheck || (order.total !== null && order.payed >= order.total);
+  if (filter === "favor") {
+    return order.favorCredited > 0 || (order.total !== null && order.payed > order.total);
   }
   return getOrderPaymentStatus(order) === filter;
 }
@@ -111,6 +116,12 @@ function includeSellDate(dates: SellDate[], selectedId: string | null): SellDate
   if (!selected) return newest;
   return [...newest.slice(0, MAX_SELL_DATES - 1), selected]
     .sort((first, second) => second.date.localeCompare(first.date));
+}
+
+/** Keeps extra decimals so the rate shown is the one used in the totals. */
+function formatExchangeRate(value: number | null | undefined) {
+  if (value === null || value === undefined) return "No registrado";
+  return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 12 })}`;
 }
 
 function formatMoney(amount: number | null) {
@@ -286,6 +297,12 @@ export function SalesPage() {
     kind: "success" | "error";
     text: string;
   } | null>(null);
+  const [showScreenshotPendingBalance, setShowScreenshotPendingBalance] =
+    useState(false);
+  const [showScreenshotLatestFavorApplied, setShowScreenshotLatestFavorApplied] =
+    useState(false);
+  const [showScreenshotGeneratedFavor, setShowScreenshotGeneratedFavor] =
+    useState(false);
   const [impaymentsReport, setImpaymentsReport] = useState<{
     blob: Blob;
     pdfBytes: Uint8Array;
@@ -688,6 +705,16 @@ export function SalesPage() {
     ));
   }
 
+  /** Using or saving favor balance also changes the available amount of other listed orders. */
+  function refreshMatchingOrders() {
+    void getSalesOrdersForSellDate(selectedSellDateId)
+      .then((fresh) => {
+        const freshById = new Map(fresh.map((order) => [order.id, order]));
+        setMatchingOrders((current) => current.map((order) => freshById.get(order.id) ?? order));
+      })
+      .catch(() => undefined);
+  }
+
   async function handleSaveOrderComments() {
     if (!selectedOrder) return;
 
@@ -960,6 +987,7 @@ export function SalesPage() {
         overpaymentDescription.trim() || null,
       );
       setClientFavorBalance(result.clientBalance);
+      refreshMatchingOrders();
       setOverpaymentMessage(result.creditedAmount > 0
         ? `Se agregaron ${formatMoney(result.creditedAmount)} MXN al saldo a favor de ${selectedOrder.clientName ?? "el cliente"}.`
         : "No hay excedente confirmado pendiente de registrar.");
@@ -1022,6 +1050,7 @@ export function SalesPage() {
         ),
       );
       setClientFavorBalance(applied.clientBalance);
+      refreshMatchingOrders();
       const status = await getGeneratedFavorStatus(selectedOrder.id);
       setEffectivePaidAmount(status.effectivePaid);
       setPendingOverpayment(status.pendingAmount > 0 ? status.pendingAmount : null);
@@ -1038,7 +1067,11 @@ export function SalesPage() {
     }
   }
 
-  async function handleCreateOrderScreenshot() {
+  async function handleCreateOrderScreenshot(options?: {
+    showPendingBalance?: boolean;
+    showLatestFavorApplied?: boolean;
+    showGeneratedFavor?: boolean;
+  }) {
     if (!selectedOrder) return;
     if (loadingPayments) {
       setOrderScreenshotError("Espera a que se carguen los pagos antes de crear la imagen.");
@@ -1067,6 +1100,21 @@ export function SalesPage() {
 
     setOrderScreenshotError(null);
     setOrderScreenshotCopyMessage(null);
+    const hasRealMoneyPayment = visibleOrderPayments.some(
+      (payment) =>
+        payment.type.trim().toLocaleUpperCase("es-MX") !== "SALDO A FAVOR APLICADO",
+    );
+    const showPendingBalance =
+      options?.showPendingBalance ?? (options ? showScreenshotPendingBalance : false);
+    const showLatestFavorApplied =
+      options?.showLatestFavorApplied ??
+      (options ? showScreenshotLatestFavorApplied : !hasRealMoneyPayment);
+    const showGeneratedFavor =
+      options?.showGeneratedFavor ??
+      (options ? showScreenshotGeneratedFavor : clientFavorBalance > 0);
+    setShowScreenshotPendingBalance(showPendingBalance);
+    setShowScreenshotLatestFavorApplied(showLatestFavorApplied);
+    setShowScreenshotGeneratedFavor(showGeneratedFavor);
     try {
       const blob = await createOrderScreenshot({
         clientName: selectedOrder.clientName ?? "",
@@ -1083,6 +1131,9 @@ export function SalesPage() {
         })),
         favorBalance: clientFavorBalance,
         products: orderProducts,
+        showPendingBalance,
+        showLatestFavorApplied,
+        showGeneratedFavor,
       });
       setOrderScreenshot({ blob, url: URL.createObjectURL(blob) });
     } catch (screenshotError) {
@@ -1130,22 +1181,26 @@ export function SalesPage() {
     setImpaymentsReportMessage(null);
     setImpaymentsPdfPath(null);
     try {
-      const orders = matchingOrders.flatMap((order) => {
-        if (order.total === null) return [];
-        const status = getOrderPaymentStatus(order);
-        if (status === "paid") return [];
-        const balance = status === "unpaid"
-          ? -order.total
-          : status === "partial"
-            ? order.total - order.payed
-            : order.payed - order.total;
-        return [{
+      // Reloaded because the favor balance may have just been used in another order.
+      const currentOrders = await getSalesOrdersForSellDate(selectedSellDateId);
+      const orders = currentOrders.flatMap((order) => {
+        const row = {
           internalNumber: order.internalNumber,
           clientName: order.clientName ?? "Cliente desconocido",
           comment: order.comments,
-          balance,
-          status,
-        }];
+        };
+        const rows: ImpaymentReportRow[] = [];
+        const status = getOrderPaymentStatus(order);
+        if (order.total !== null && status !== "paid") {
+          const balance = status === "unpaid"
+            ? -order.total
+            : Math.round((order.total - getEffectivePaid(order)) * 100) / 100;
+          rows.push({ ...row, balance, status });
+        }
+        if (order.favorAvailable > 0) {
+          rows.push({ ...row, balance: order.favorAvailable, status: "favor" });
+        }
+        return rows;
       });
       const report = await createImpaymentsReport({ sellDate: sellDate.date, orders });
       setImpaymentsReport({
@@ -1672,37 +1727,53 @@ export function SalesPage() {
     <div className="sales-topbar-controls">
       {sellDates.length > 0 && (
         <label className="sales-date-field">
-          Fecha de venta
-          <select
-            className={`sales-date-combobox ${
-              isNewestSelected ? "newest" : "older"
-            }`}
-            value={selectedSellDateId}
-            onChange={(event) => setSelectedSellDateId(event.target.value)}
-          >
-            {sellDates.map((date) => (
-              <option key={String(date.id)} value={String(date.id)}>
-                {formatDate(date.date)}
-              </option>
-            ))}
-          </select>
+          <span className="sales-date-label">Fecha de venta</span>
+          <span className={`sales-date-control ${isNewestSelected ? "newest" : "older"}`}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="5" width="18" height="16" rx="3" />
+              <path d="M3 10h18M8 3v4M16 3v4" />
+            </svg>
+            <select
+              className="sales-date-combobox"
+              value={selectedSellDateId}
+              onChange={(event) => setSelectedSellDateId(event.target.value)}
+            >
+              {sellDates.map((date) => (
+                <option key={String(date.id)} value={String(date.id)}>
+                  {formatDate(date.date)}
+                </option>
+              ))}
+            </select>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
         </label>
       )}
-      <button
-        type="button"
-        disabled={loading}
-        onClick={() => { setSellDateSubmitError(null); setSellDateDialogOpen(true); }}
-      >
-        Agregar nueva fecha
-      </button>
-      <button
-        type="button"
-        className="ghost"
-        disabled={loading || loadingMatchingOrders || Boolean(matchingOrdersError) || matchingOrders.length === 0}
-        onClick={() => void handleCopyOrdersAsExcel()}
-      >
-        Copy as Excel
-      </button>
+      <div className="sales-topbar-buttons">
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => { setSellDateSubmitError(null); setSellDateDialogOpen(true); }}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          Agregar nueva fecha
+        </button>
+        <button
+          type="button"
+          className="ghost"
+          disabled={loading || loadingMatchingOrders || Boolean(matchingOrdersError) || matchingOrders.length === 0}
+          onClick={() => void handleCopyOrdersAsExcel()}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M3 10h18M3 15h18M9 4v16" />
+          </svg>
+          Copy as Excel
+        </button>
+      </div>
     </div>
   );
 
@@ -2018,6 +2089,11 @@ export function SalesPage() {
                 </table>
               </div>
             )}
+
+            <OrderFavorTrace
+              orderId={selectedOrder.id}
+              reloadKey={`${orderPayments.length}-${generatedFavorAmount}-${clientFavorBalance}`}
+            />
 
             {loadingFavorBalance ? (
               <p className="table-message" role="status">
@@ -2596,6 +2672,50 @@ export function SalesPage() {
                     ×
                   </button>
                 </div>
+                <div className="order-screenshot-options">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={showScreenshotPendingBalance}
+                      onChange={(event) =>
+                        void handleCreateOrderScreenshot({
+                          showPendingBalance: event.target.checked,
+                          showLatestFavorApplied: showScreenshotLatestFavorApplied,
+                          showGeneratedFavor: showScreenshotGeneratedFavor,
+                        })
+                      }
+                    />
+                    <span>Mostrar saldo pendiente</span>
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={showScreenshotLatestFavorApplied}
+                      onChange={(event) =>
+                        void handleCreateOrderScreenshot({
+                          showPendingBalance: showScreenshotPendingBalance,
+                          showLatestFavorApplied: event.target.checked,
+                          showGeneratedFavor: showScreenshotGeneratedFavor,
+                        })
+                      }
+                    />
+                    <span>Mostrar último S/A aplicado</span>
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={showScreenshotGeneratedFavor}
+                      onChange={(event) =>
+                        void handleCreateOrderScreenshot({
+                          showPendingBalance: showScreenshotPendingBalance,
+                          showLatestFavorApplied: showScreenshotLatestFavorApplied,
+                          showGeneratedFavor: event.target.checked,
+                        })
+                      }
+                    />
+                    <span>Mostrar s/a generado</span>
+                  </label>
+                </div>
                 <div className="order-screenshot-preview">
                   <img
                     src={orderScreenshot.url}
@@ -2642,9 +2762,20 @@ export function SalesPage() {
       ) : (
         <>
           <section className="sales-date-order-actions" aria-label="Acciones para la fecha seleccionada">
-            <div>
-              <p className="eyebrow">Fecha de venta seleccionada</p>
-              <strong>{formatDate(sellDates.find((date) => String(date.id) === selectedSellDateId)?.date ?? "")}</strong>
+            <div className="sales-date-summary">
+              <span className="sales-date-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="5" width="18" height="16" rx="3" />
+                  <path d="M3 10h18M8 3v4M16 3v4" />
+                </svg>
+              </span>
+              <div>
+                <p className="eyebrow">Fecha de venta seleccionada</p>
+                <div className="sales-date-details">
+                  <strong className="sales-date-value">{formatDate(sellDates.find((date) => String(date.id) === selectedSellDateId)?.date ?? "")}</strong>
+                  <span className="sales-date-change-value">Tipo de cambio: <strong>{formatExchangeRate(selectedChangeValue)}</strong></span>
+                </div>
+              </div>
             </div>
             <div className="sales-date-order-buttons">
               <button type="button" onClick={() => { setEmptyOrderError(null); setEmptyOrderOpen(true); }}>Agregar nuevo pedido</button>

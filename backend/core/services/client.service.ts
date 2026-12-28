@@ -27,8 +27,8 @@ export class ClientService {
     input: UpdateClientInput,
   ): Promise<Client | null> {
     this.validateId(id);
-    const validated = this.validateClientInput(input);
-    return this.clientRepository.update(id.trim(), validated);
+    const { name, phone } = this.validateClientInput({ ...input, favorBalance: "0" });
+    return this.clientRepository.update(id.trim(), { name, phone });
   }
 
   deleteClient(id: string): Promise<boolean> {
@@ -46,9 +46,9 @@ export class ClientService {
   private validateClientInput(
     input: CreateClientInput,
   ): CreateClientInput {
-    const name = input.name.trim();
-    const phone = input.phone.trim();
-    const favorBalance = input.favorBalance.trim();
+    const name = String(input.name ?? "").trim();
+    const phone = String(input.phone ?? "").trim();
+    const favorBalance = String(input.favorBalance ?? "").trim();
 
     if (!name) {
       throw new Error("Client name is required.");

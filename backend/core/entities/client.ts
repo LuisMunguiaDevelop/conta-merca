@@ -11,8 +11,8 @@ export type CreateClientInput = {
   favorBalance: string;
 };
 
+/** The favor balance only changes through the favor functions, never by editing the client. */
 export type UpdateClientInput = {
   name: string;
   phone: string;
-  favorBalance: string;
 };

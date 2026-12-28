@@ -20,6 +20,7 @@ import {
   getGeneratedFavorStatus,
   syncGeneratedFavorBalance,
 } from "../api/generatedFavorBalance";
+import { OrderFavorTrace } from "../../favor/components/OrderFavorTrace";
 import { copyOrdersAsExcel } from "../utils/copyOrdersAsExcel";
 
 type SummaryTab = "payments" | "products";
@@ -575,6 +576,10 @@ export function OrderResumePage() {
                 </table>
               </div>
             )}
+            <OrderFavorTrace
+              orderId={orderIdFromHash()}
+              reloadKey={`${summaryReloadKey}-${payments.length}-${generatedFavorAmount}-${favorBalance}`}
+            />
             {favorBalance !== null && favorBalance > 0 && <p className="payments-summary-note">Client favor balance: <strong>{formatMoney(favorBalance)} MXN</strong></p>}
           </section>
 
