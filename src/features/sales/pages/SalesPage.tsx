@@ -51,6 +51,7 @@ import { TestPage } from "../../test/pages/TestPage";
 import { createSellDate, getSellDates } from "../../sell-dates/api/sellDatesApi";
 import type { SellDate } from "../../sell-dates/types";
 import { AddSellDateDialog } from "../../sell-dates/components/AddSellDateDialog";
+import { CopyPendingBalanceButton } from "../components/CopyPendingBalanceButton";
 import { CreateEmptyOrderDialog } from "../components/CreateEmptyOrderDialog";
 import { getProducts } from "../../inventory/api/productsApi";
 import type { Product } from "../../inventory/types";
@@ -1955,6 +1956,12 @@ export function SalesPage() {
                 <span>Saldo pendiente (MXN)</span>
                 <div className="payments-balance-line">
                   <strong>{formatMoney(amountLeft)}</strong>
+                  {amountLeft !== null && amountLeft > 0 && (
+                    <CopyPendingBalanceButton
+                      key={`${selectedOrder.id}-${amountLeft}`}
+                      amount={amountLeft}
+                    />
+                  )}
                   {amountLeft !== null && amountLeft < 0 && (
                     <span className="favor-balance-generated-chip" role="status">
                       Excedente por saldo a favor

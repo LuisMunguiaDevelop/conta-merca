@@ -3745,6 +3745,41 @@ h1 {
   gap: 8px 12px;
 }
 
+button.copy-balance-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  color: var(--color-muted);
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+button.copy-balance-button:hover:not(:disabled) {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border-color: #bfdbfe;
+}
+
+button.copy-balance-button.copied,
+button.copy-balance-button.copied:hover:not(:disabled) {
+  color: #15803d;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+button.copy-balance-button.error,
+button.copy-balance-button.error:hover:not(:disabled) {
+  color: var(--color-error);
+  background: var(--color-error-soft);
+  border-color: var(--color-error-border);
+}
+
 .favor-balance-generated-chip {
   display: inline-flex;
   align-items: center;
