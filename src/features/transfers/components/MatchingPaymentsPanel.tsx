@@ -57,27 +57,27 @@ export function MatchingPaymentsPanel({
           </span>
         )}
       </span>
-      {payment.confirmed && <span className="matching-payment-status">Confirmed</span>}
+      {payment.confirmed && <span className="matching-payment-status">Confirmado</span>}
     </label>
   );
 
   return (
     <>
-      <button className="transfer-panel-backdrop" aria-label="Close matching payments" onClick={onClose} />
+      <button className="transfer-panel-backdrop" aria-label="Cerrar pagos coincidentes" onClick={onClose} />
       <aside className="transfer-payment-panel" aria-labelledby="transfer-payment-title">
         <header className="transfer-payment-panel-header">
           <div>
             <p className="eyebrow">Buscador de pagos</p>
             <h2 id="transfer-payment-title">Pagos que coinciden</h2>
           </div>
-          <button type="button" className="ghost" aria-label="Close panel" onClick={onClose}>
+          <button type="button" className="ghost" aria-label="Cerrar panel" onClick={onClose}>
             Cerrar
           </button>
         </header>
         <div className="transfer-payment-summary">
           <strong>{formatTransferAmount(transfer.amount)}</strong>
           <span>
-            {formatDate(transfer.date)} · {transfer.description || "Transfer"}
+            {formatDate(transfer.date)} · {transfer.description || "Transferencia"}
           </span>
         </div>
         {loading ? (
@@ -85,7 +85,7 @@ export function MatchingPaymentsPanel({
         ) : error ? (
           <p className="table-message error" role="alert">{error}</p>
         ) : payments.length === 0 ? (
-          <p className="table-message">Ningun pago coincide con esta transferencia.</p>
+          <p className="table-message">Ningún pago coincide con esta transferencia.</p>
         ) : (
           <div className="matching-payments-list">
             {sameAccountPayments.map(renderPayment)}

@@ -86,10 +86,10 @@ function mapTransfer(row: TransferRow): Transfer {
   const amount = Number(row.amount ?? 0);
   const charge = Number(row.charge ?? 0);
   if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(charge) || charge < 0) {
-    throw new Error(`Transfer ${row.id} has an invalid amount.`);
+    throw new Error(`La transferencia ${row.id} tiene un monto inválido.`);
   }
   if (!row.date || Number.isNaN(new Date(row.date).getTime())) {
-    throw new Error(`Transfer ${row.id} has an invalid date.`);
+    throw new Error(`La transferencia ${row.id} tiene una fecha inválida.`);
   }
   return {
     id: String(row.id),
@@ -104,20 +104,20 @@ function mapTransfer(row: TransferRow): Transfer {
 }
 
 export async function getTransfers(bankAccountId: string): Promise<Transfer[]> {
-  if (!bankAccountId) throw new Error("Select a bank account.");
+  if (!bankAccountId) throw new Error("Selecciona una cuenta bancaria.");
   const rows = await backendRequest<TransferRow[]>(`/api/transfers?bankAccountId=${encodeURIComponent(bankAccountId)}`);
   return rows.filter((row) => !row.confirmed).map(mapTransfer).sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export async function createTransfers(rows: NewTransfer[], bankAccountId: string): Promise<Transfer[]> {
-  if (rows.length === 0) throw new Error("Add at least one transfer.");
-  if (!bankAccountId) throw new Error("Select a bank account.");
+  if (rows.length === 0) throw new Error("Agrega al menos una transferencia.");
+  if (!bankAccountId) throw new Error("Selecciona una cuenta bancaria.");
   const created: Transfer[] = [];
   for (const row of rows) {
     const date = new Date(row.date);
-    if (Number.isNaN(date.getTime())) throw new Error("A transfer has an invalid date.");
+    if (Number.isNaN(date.getTime())) throw new Error("Una transferencia tiene una fecha inválida.");
     if (!Number.isFinite(row.amount) || row.amount < 0 || !Number.isFinite(row.charge) || row.charge < 0) {
-      throw new Error("Each transfer needs valid abono and cargo amounts.");
+      throw new Error("Cada transferencia necesita montos válidos de abono y cargo.");
     }
     const result = await backendRequest<TransferRow>("/api/transfers", {
       method: "POST",

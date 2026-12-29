@@ -56,13 +56,13 @@ function parseTransferDate(value: RawCell): string {
       date.getUTCMonth() !== +month - 1 ||
       date.getUTCDate() !== +day
     ) {
-      throw new Error(`Invalid date: ${text}`);
+      throw new Error(`Fecha inválida: ${text}`);
     }
     return date.toISOString();
   }
 
   const date = new Date(text);
-  if (Number.isNaN(date.getTime())) throw new Error(`Invalid date: ${text || "(empty)"}`);
+  if (Number.isNaN(date.getTime())) throw new Error(`Fecha inválida: ${text || "(vacía)"}`);
   return date.toISOString();
 }
 
@@ -78,7 +78,7 @@ function parseAmount(value: RawCell): number {
 
 export function rowsToTransfers(rows: RawCell[][]): NewTransfer[] {
   const nonEmptyRows = rows.filter((row) => row.some((cell) => cellText(cell) !== ""));
-  if (nonEmptyRows.length === 0) throw new Error("No transfer rows found.");
+  if (nonEmptyRows.length === 0) throw new Error("No se encontraron filas de transferencias.");
 
   const requiredHeaders = ["FECHA", "DESCRIPCION", "ABONO", "CARGO"];
   const headerRowIndex = nonEmptyRows.findIndex((row) => {
@@ -101,10 +101,10 @@ export function rowsToTransfers(rows: RawCell[][]): NewTransfer[] {
     };
     dataRows = nonEmptyRows.slice(headerRowIndex + 1);
   } else if (hasPartialHeader) {
-    throw new Error("The statement must include FECHA, DESCRIPCION, ABONO, and CARGO columns.");
+    throw new Error("El estado de cuenta debe incluir las columnas FECHA, DESCRIPCION, ABONO y CARGO.");
   }
 
-  if (dataRows.length === 0) throw new Error("No transfer rows found below the column headers.");
+  if (dataRows.length === 0) throw new Error("No se encontraron filas de transferencias debajo de los encabezados.");
   return dataRows
     .map((row) => {
       const headers = row.map(normalizeHeader);
@@ -127,12 +127,12 @@ export async function parseTransferFile(file: File): Promise<NewTransfer[]> {
     return rowsToTransfers(rows as RawCell[][]);
   }
   if (!lowerName.endsWith(".xml")) {
-    throw new Error("Choose an .xlsx or .xml file.");
+    throw new Error("Selecciona un archivo .xlsx o .xml.");
   }
 
   const xmlText = await file.text();
   const document = new DOMParser().parseFromString(xmlText, "application/xml");
-  if (document.querySelector("parsererror")) throw new Error("The XML file is invalid.");
+  if (document.querySelector("parsererror")) throw new Error("El archivo XML no es válido.");
 
   const rowElements = Array.from(document.getElementsByTagName("*")).filter(
     (element) => element.localName === "Row",

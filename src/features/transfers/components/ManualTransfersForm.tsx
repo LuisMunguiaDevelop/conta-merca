@@ -20,9 +20,9 @@ export function ManualTransfersForm({
 }: ManualTransfersFormProps) {
   return (
     <form className="transfer-manual-form" onSubmit={onSubmit}>
-      <p>Enter each transfer in the matching statement columns. SALDO is ignored when saving.</p>
+      <p>Captura cada transferencia en las columnas correspondientes del estado de cuenta. SALDO se ignora al guardar.</p>
       <div className="transfer-manual-grid-wrap">
-        <div className="transfer-manual-grid" role="table" aria-label="Manual transfers" onPaste={onPaste}>
+        <div className="transfer-manual-grid" role="table" aria-label="Transferencias manuales" onPaste={onPaste}>
           <div className="transfer-manual-grid-row transfer-manual-grid-header" role="row">
             <span role="columnheader">FECHA</span>
             <span role="columnheader">DESCRIPCION</span>
@@ -34,19 +34,19 @@ export function ManualTransfersForm({
           {rows.map((row, index) => (
             <div className="transfer-manual-grid-row" role="row" key={row.id}>
               <label role="cell">
-                <span className="visually-hidden">FECHA, row {index + 1}</span>
+                <span className="visually-hidden">FECHA, fila {index + 1}</span>
                 <input
                   type="text"
                   data-manual-row={index}
                   data-manual-column={0}
-                  placeholder="DD/MM/YYYY"
+                  placeholder="DD/MM/AAAA"
                   value={row.date}
                   onChange={(event) => onUpdateRow(row.id, "date", event.target.value)}
                   disabled={saving}
                 />
               </label>
               <label role="cell">
-                <span className="visually-hidden">DESCRIPCION, row {index + 1}</span>
+                <span className="visually-hidden">DESCRIPCION, fila {index + 1}</span>
                 <input
                   type="text"
                   data-manual-row={index}
@@ -57,7 +57,7 @@ export function ManualTransfersForm({
                 />
               </label>
               <label role="cell">
-                <span className="visually-hidden">ABONO, row {index + 1}</span>
+                <span className="visually-hidden">ABONO, fila {index + 1}</span>
                 <input
                   type="text"
                   data-manual-row={index}
@@ -69,7 +69,7 @@ export function ManualTransfersForm({
                 />
               </label>
               <label role="cell">
-                <span className="visually-hidden">CARGO, row {index + 1}</span>
+                <span className="visually-hidden">CARGO, fila {index + 1}</span>
                 <input
                   type="text"
                   data-manual-row={index}
@@ -81,7 +81,7 @@ export function ManualTransfersForm({
                 />
               </label>
               <label role="cell">
-                <span className="visually-hidden">SALDO, row {index + 1}</span>
+                <span className="visually-hidden">SALDO, fila {index + 1}</span>
                 <input
                   type="text"
                   data-manual-row={index}
@@ -96,11 +96,11 @@ export function ManualTransfersForm({
                 <button
                   type="button"
                   className="ghost"
-                  aria-label={`Remove row ${index + 1}`}
+                  aria-label={`Quitar fila ${index + 1}`}
                   onClick={() => onRemoveRow(row.id)}
                   disabled={saving || rows.length <= 1}
                 >
-                  Remove
+                  Quitar
                 </button>
               </span>
             </div>
@@ -112,7 +112,7 @@ export function ManualTransfersForm({
           type="submit"
           disabled={saving || !rows.some((row) => row.date.trim())}
         >
-          {saving ? "Saving transfers…" : "Load transfers"}
+          {saving ? "Guardando transferencias…" : "Cargar transferencias"}
         </button>
       </div>
     </form>
