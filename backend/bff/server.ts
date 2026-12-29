@@ -106,7 +106,7 @@ export async function handler(request: IncomingMessage, response: ServerResponse
       const body = await readBody(request);
       const paymentId = typeof body.paymentId === "string" ? body.paymentId : "";
       const confirmed = await services.transfers.confirmWithPayment(id, paymentId);
-      send(response, confirmed ? 204 : 409, confirmed ? null : { error: "This transfer or payment is no longer available, or their amounts do not match." });
+      send(response, confirmed ? 204 : 409, confirmed ? null : { error: "La transferencia o el pago ya no están disponibles, o sus montos no coinciden." });
       return;
     }
     if (resource === "orders" && id && url.pathname.endsWith("/sync-favor") && request.method === "POST") {

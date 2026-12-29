@@ -91,7 +91,7 @@ export function TransfersPage() {
           setSelectedBankAccountId((savedAccount ?? accounts[0])?.id ?? "");
         }
       } catch (error) {
-        if (active) setBankAccountsError(getErrorMessage(error, "Couldn't load bank accounts."));
+        if (active) setBankAccountsError(getErrorMessage(error, "No se pudieron cargar las cuentas bancarias."));
       } finally {
         if (active) setBankAccountsLoading(false);
       }
@@ -116,7 +116,7 @@ export function TransfersPage() {
         const data = await getTransfers(selectedBankAccountId);
         if (active) setTransfers(data);
       } catch (error) {
-        if (active) setLoadError(getErrorMessage(error, "Couldn't load transfers."));
+        if (active) setLoadError(getErrorMessage(error, "No se pudieron cargar las transferencias."));
       } finally {
         if (active) setLoading(false);
       }
@@ -139,7 +139,7 @@ export function TransfersPage() {
     setSelectedPaymentId(null);
     getMatchingPayments(selectedTransfer.amount)
       .then((payments) => { if (active) setMatchingPayments(payments); })
-      .catch((error: unknown) => { if (active) setPaymentsError(getErrorMessage(error, "Couldn't load matching payments.")); })
+      .catch((error: unknown) => { if (active) setPaymentsError(getErrorMessage(error, "No se pudieron cargar los pagos coincidentes.")); })
       .finally(() => { if (active) setPaymentsLoading(false); });
     return () => { active = false; };
   }, [selectedTransfer]);
@@ -148,7 +148,7 @@ export function TransfersPage() {
     if (!selectedTransfer || !selectedPaymentId) return;
     const payment = matchingPayments.find((candidate) => candidate.id === selectedPaymentId);
     if (!payment?.orderId) {
-      setPaymentsError("This payment isn't linked to an order, so its order summary can't be opened.");
+      setPaymentsError("Este pago no está vinculado a un pedido, por lo que no se puede abrir su resumen.");
       return;
     }
     setConfirming(true);
@@ -163,12 +163,12 @@ export function TransfersPage() {
         if (!isTauri) {
           const resumeWindow = window.open(resumeUrl, "_blank", "noopener,noreferrer");
           if (!resumeWindow) {
-            setMessage("Payment confirmed. Pop-up blocked; allow pop-ups to open the order summary.");
+            setMessage("Pago confirmado. El navegador bloqueó la ventana emergente; permite las ventanas emergentes para abrir el resumen del pedido.");
           }
         } else {
         const label = `order-resume-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const resumeWindow = new WebviewWindow(label, {
-          title: "Order summary",
+          title: "Resumen del pedido",
           url: `index.html${resumeUrl}`,
           width: 900,
           height: 900,
@@ -182,10 +182,10 @@ export function TransfersPage() {
         });
         }
       } catch (error) {
-        setMessage(`Payment confirmed. ${getErrorMessage(error, "Couldn't open the order summary window.")}`);
+        setMessage(`Pago confirmado. ${getErrorMessage(error, "No se pudo abrir la ventana del resumen del pedido.")}`);
       }
     } catch (error) {
-      setPaymentsError(getErrorMessage(error, "Couldn't confirm this payment."));
+      setPaymentsError(getErrorMessage(error, "No se pudo confirmar este pago."));
     } finally {
       setConfirming(false);
     }
@@ -202,9 +202,9 @@ export function TransfersPage() {
       setTransfers((current) => current.filter((item) => item.id !== transfer.id));
       if (selectedTransfer?.id === transfer.id) setSelectedTransfer(null);
       setTransferToDelete(null);
-      setMessage("Transfer deleted.");
+      setMessage("Transferencia eliminada.");
     } catch (error) {
-      setDeleteError(getErrorMessage(error, "Couldn't delete this transfer."));
+      setDeleteError(getErrorMessage(error, "No se pudo eliminar esta transferencia."));
     } finally {
       setDeletingTransferId(null);
     }
@@ -212,7 +212,7 @@ export function TransfersPage() {
 
   async function saveRows(rows: NewTransfer[], sourceName: string) {
     if (!selectedBankAccountId) {
-      setImportError("Select a bank account before loading transfers.");
+      setImportError("Selecciona una cuenta bancaria antes de cargar transferencias.");
       return;
     }
     setSaving(true);
@@ -225,12 +225,12 @@ export function TransfersPage() {
           second.date.localeCompare(first.date),
         ),
       );
-      setMessage(`${inserted.length} transfer${inserted.length === 1 ? "" : "s"} loaded from ${sourceName}.`);
+      setMessage(`${inserted.length} ${inserted.length === 1 ? "transferencia cargada" : "transferencias cargadas"} desde ${sourceName}.`);
       setManualRows([createManualTransferRow()]);
       setManualOpen(false);
       setFileName("");
     } catch (error) {
-      setImportError(getErrorMessage(error, "Couldn't save the transfers."));
+      setImportError(getErrorMessage(error, "No se pudieron guardar las transferencias."));
     } finally {
       setSaving(false);
     }
@@ -248,7 +248,7 @@ export function TransfersPage() {
       const rows = await parseTransferFile(file);
       await saveRows(rows, file.name);
     } catch (error) {
-      setImportError(getErrorMessage(error, "Couldn't read this transfer file."));
+      setImportError(getErrorMessage(error, "No se pudo leer este archivo de transferencias."));
       setSaving(false);
     }
   }
@@ -268,9 +268,9 @@ export function TransfersPage() {
         ]),
       ];
       const rows = rowsToTransfers(pastedRows);
-      await saveRows(rows, "pasted rows");
+      await saveRows(rows, "la carga manual");
     } catch (error) {
-      setImportError(getErrorMessage(error, "Couldn't read the pasted rows."));
+      setImportError(getErrorMessage(error, "No se pudieron leer las filas capturadas."));
     }
   }
 
@@ -342,7 +342,7 @@ export function TransfersPage() {
       return next;
     });
     setImportError(null);
-    setMessage(`${rowsToPaste.length} row${rowsToPaste.length === 1 ? "" : "s"} pasted into the manual grid.`);
+    setMessage(`${rowsToPaste.length} ${rowsToPaste.length === 1 ? "fila pegada" : "filas pegadas"} en la tabla manual.`);
   }
 
   return (
@@ -417,7 +417,7 @@ export function TransfersPage() {
         {message && <p className="transfer-success" role="status">{message}</p>}
 
         {loading ? (
-          <p className="table-message" role="status">Loading transfers…</p>
+          <p className="table-message" role="status">Cargando transferencias…</p>
         ) : loadError ? (
           <p className="table-message error" role="alert">{loadError}</p>
         ) : transfers.length === 0 ? (
@@ -430,12 +430,12 @@ export function TransfersPage() {
             <table className="spreadsheet-table transfers-table">
               <thead>
                 <tr>
-                  <th scope="col">Date</th>
-                  <th scope="col">Description</th>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Descripción</th>
                   <th scope="col">Abono</th>
                   <th scope="col">Cargo</th>
-                  <th scope="col">Status</th>
-                  <th scope="col" className="transfer-actions-heading"><span className="visually-hidden">Actions</span></th>
+                  <th scope="col">Estado</th>
+                  <th scope="col" className="transfer-actions-heading"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -444,7 +444,7 @@ export function TransfersPage() {
                     key={transfer.id}
                     className={`transfer-selectable${selectedTransfer?.id === transfer.id ? " transfer-selected" : ""}`}
                     tabIndex={0}
-                    aria-label={`Select transfer ${formatDate(transfer.date)}, ${formatTransferAmount(transfer.amount)}`}
+                    aria-label={`Seleccionar transferencia ${formatDate(transfer.date)}, ${formatTransferAmount(transfer.amount)}`}
                     onClick={() => setSelectedTransfer(transfer)}
                     onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedTransfer(transfer); } }}
                   >
@@ -457,7 +457,7 @@ export function TransfersPage() {
                       <button
                         type="button"
                         className="ghost transfer-delete-button"
-                        aria-label={`Delete transfer ${formatDate(transfer.date)}, ${formatTransferAmount(transfer.amount)}`}
+                        aria-label={`Eliminar transferencia ${formatDate(transfer.date)}, ${formatTransferAmount(transfer.amount)}`}
                         disabled={deletingTransferId !== null}
                         onClick={(event) => {
                           event.stopPropagation();
@@ -465,7 +465,7 @@ export function TransfersPage() {
                           setTransferToDelete(transfer);
                         }}
                       >
-                        {deletingTransferId === transfer.id ? "Eliminando…" : "Eiminar"}
+                        {deletingTransferId === transfer.id ? "Eliminando…" : "Eliminar"}
                       </button>
                     </td>
                   </tr>

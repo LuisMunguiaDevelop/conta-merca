@@ -33,6 +33,8 @@ const CARD_PADDING = 64;
 const TOTAL_BOX_HEIGHT = 180;
 const PAYMENT_SUMMARY_HEIGHT = 148;
 const PRODUCT_TABLE_HEADER_HEIGHT = 70;
+const BALANCE_BLOCK_GAP = 16;
+const BALANCE_BLOCKS_BOTTOM_SPACING = 20;
 
 function formatSpanishPaymentDate(value: string) {
   const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -228,35 +230,28 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
       return secondDate - firstDate;
     });
   const latestFavorPayment = favorPayments[0] ?? null;
-  const screenshotPayments = data.showLatestFavorApplied
-    ? data.payments.filter((payment) => {
-        const isFavorApplied =
-          payment.type.trim().toLocaleLowerCase("es-MX") === "saldo a favor aplicado";
-        return !isFavorApplied || payment === latestFavorPayment;
-      })
-    : data.payments.filter(
-        (payment) =>
-          payment.type.trim().toLocaleLowerCase("es-MX") !== "saldo a favor aplicado",
-      );
-  const paymentRows = screenshotPayments.map((payment) => {
-    if (!Number.isFinite(payment.amount) || payment.amount <= 0 || !payment.type.trim()) {
+  let favorApplied: {
+    amount: number;
+    date: string;
+    descriptionLines: string[];
+    height: number;
+  } | null = null;
+  if (data.showLatestFavorApplied && latestFavorPayment) {
+    if (!Number.isFinite(latestFavorPayment.amount) || latestFavorPayment.amount <= 0) {
       throw new Error("A payment has an invalid amount or type.");
     }
-    const normalizedType = payment.type.trim().toLocaleLowerCase("es-MX");
-    const favorApplied = normalizedType === "saldo a favor aplicado";
-    const type = favorApplied ? "Saldo a favor aplicado" : payment.type.trim();
-    const description = payment.description?.trim() ?? "";
-    const date = formatSpanishPaymentDate(payment.date);
-    const detailWidth = contentWidth - 270;
-    context.font = "700 18px Segoe UI, Arial, sans-serif";
-    const typeLines = wrapText(context, type, detailWidth);
+    const description = latestFavorPayment.description?.trim() ?? "";
     context.font = "400 15px Segoe UI, Arial, sans-serif";
     const descriptionLines = description
-      ? wrapText(context, description, detailWidth)
+      ? wrapText(context, description, contentWidth - 270)
       : [];
-    const height = Math.max(82, 48 + typeLines.length * 23 + descriptionLines.length * 19);
-    return { amount: payment.amount, date, typeLines, descriptionLines, favorApplied, height };
-  });
+    favorApplied = {
+      amount: latestFavorPayment.amount,
+      date: formatSpanishPaymentDate(latestFavorPayment.date),
+      descriptionLines,
+      height: Math.max(82, 71 + descriptionLines.length * 19),
+    };
+  }
   const totalPaid = data.payments.reduce((sum, payment) => sum + payment.amount, 0);
   if (!Number.isFinite(totalPaid)) {
     throw new Error("Couldn't calculate the paid total for the order image.");
@@ -270,7 +265,7 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
     Math.max(0, totalPaid - data.total) * 100,
   ) / 100;
   let favorNoticeLines: string[] = [];
-  if (generatedFavor > 0 && data.showGeneratedFavor !== false) {
+  if (generatedFavor > 0 && data.showGeneratedFavor === true) {
     context.font = "600 17px Segoe UI, Arial, sans-serif";
     favorNoticeLines = wrapText(
       context,
@@ -278,21 +273,24 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
       contentWidth - 40,
     );
   }
-  const paymentRowsHeight = paymentRows.length
-    ? paymentRows.reduce((sum, payment) => sum + payment.height, 0) + (paymentRows.length - 1) * 10
-    : 68;
   const favorNoticeHeight = favorNoticeLines.length ? favorNoticeLines.length * 26 + 32 : 0;
   const showPendingBalance = data.showPendingBalance === true;
-  const pendingSummaryHeight = showPendingBalance ? PAYMENT_SUMMARY_HEIGHT : 0;
-  const pendingSummarySpacing = showPendingBalance ? 16 : 0;
+  const balanceBlockHeights = [
+    showPendingBalance ? PAYMENT_SUMMARY_HEIGHT : 0,
+    favorApplied?.height ?? 0,
+    favorNoticeHeight,
+  ].filter((height) => height > 0);
+  const balanceBlocksHeight = balanceBlockHeights.length
+    ? balanceBlockHeights.reduce((sum, height) => sum + height + BALANCE_BLOCK_GAP, 0) +
+      BALANCE_BLOCKS_BOTTOM_SPACING
+    : 0;
 
   const clientName = data.clientName.trim();
   context.font = "700 44px Segoe UI, Arial, sans-serif";
   const clientLines = wrapText(context, clientName, contentWidth);
   const tableTop =
     48 + 52 + clientLines.length * 58 + 48 + TOTAL_BOX_HEIGHT + 40 +
-    48 + pendingSummaryHeight + pendingSummarySpacing + paymentRowsHeight +
-    (favorNoticeHeight ? favorNoticeHeight + 16 : 0) + 36 + 48;
+    balanceBlocksHeight + 48;
   const tableHeight =
     PRODUCT_TABLE_HEADER_HEIGHT +
     productRows.reduce((total, row) => total + row.height, 0);
@@ -375,11 +373,6 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
   context.textBaseline = "alphabetic";
   y += TOTAL_BOX_HEIGHT + 40;
 
-  context.font = "700 26px Segoe UI, Arial, sans-serif";
-  context.fillStyle = "#172b2b";
-  context.fillText("Pagos", contentX, y + 26);
-  y += 48;
-
   const pendingSummary = {
     label: "SALDO PENDIENTE (MXN)",
     amount: pendingBalance,
@@ -402,56 +395,45 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
     context.font = "700 29px Segoe UI, Arial, sans-serif";
     context.fillText(formatMoney(pendingSummary.amount, "MXN"), contentX + 20, y + 86);
     context.textAlign = "left";
-    y += PAYMENT_SUMMARY_HEIGHT + 16;
+    y += PAYMENT_SUMMARY_HEIGHT + BALANCE_BLOCK_GAP;
   }
 
-  if (paymentRows.length === 0) {
-    roundRect(context, contentX, y, contentWidth, paymentRowsHeight, 12);
-    context.fillStyle = "#f3f4f6";
+  if (favorApplied) {
+    roundRect(context, contentX, y, contentWidth, favorApplied.height, 12);
+    context.fillStyle = "#eff6ff";
     context.fill();
-    context.font = "400 17px Segoe UI, Arial, sans-serif";
-    context.fillStyle = "#667775";
-    context.fillText("No hay pagos registrados", contentX + 18, y + 40);
-    y += paymentRowsHeight;
-  } else {
-    for (const payment of paymentRows) {
-      roundRect(context, contentX, y, contentWidth, payment.height, 12);
-      context.fillStyle = payment.favorApplied ? "#eff6ff" : "#f3f4f6";
-      context.fill();
-      context.strokeStyle = payment.favorApplied ? "#bfdbfe" : "#e5e7eb";
-      context.lineWidth = 1;
-      context.stroke();
+    context.strokeStyle = "#bfdbfe";
+    context.lineWidth = 1;
+    context.stroke();
 
-      context.textBaseline = "top";
-      context.textAlign = "left";
-      context.font = "500 13px Segoe UI, Arial, sans-serif";
-      context.fillStyle = "#667775";
-      context.fillText(payment.date, contentX + 18, y + 12);
-      context.font = "700 18px Segoe UI, Arial, sans-serif";
-      context.fillStyle = payment.favorApplied ? "#1d4ed8" : "#243735";
-      payment.typeLines.forEach((line, index) => {
-        context.fillText(line, contentX + 18, y + 31 + index * 23);
-      });
-      context.font = "400 15px Segoe UI, Arial, sans-serif";
-      context.fillStyle = "#667775";
-      const descriptionTop = y + 31 + payment.typeLines.length * 23;
-      payment.descriptionLines.forEach((line, index) => {
-        context.fillText(line, contentX + 18, descriptionTop + index * 19);
-      });
-      context.textBaseline = "middle";
-      context.textAlign = "right";
-      context.font = "700 19px Segoe UI, Arial, sans-serif";
-      context.fillStyle = payment.favorApplied ? "#1d4ed8" : "#374151";
-      context.fillText(formatMoney(payment.amount, "MXN"), contentRight - 18, y + payment.height / 2);
-      context.textBaseline = "alphabetic";
-      context.textAlign = "left";
-      y += payment.height + 10;
-    }
-    y -= 10;
+    context.textBaseline = "top";
+    context.textAlign = "left";
+    context.font = "500 13px Segoe UI, Arial, sans-serif";
+    context.fillStyle = "#667775";
+    context.fillText(favorApplied.date, contentX + 18, y + 12);
+    context.font = "700 18px Segoe UI, Arial, sans-serif";
+    context.fillStyle = "#1d4ed8";
+    context.fillText("Saldo a favor aplicado", contentX + 18, y + 31);
+    context.font = "400 15px Segoe UI, Arial, sans-serif";
+    context.fillStyle = "#667775";
+    favorApplied.descriptionLines.forEach((line, index) => {
+      context.fillText(line, contentX + 18, y + 54 + index * 19);
+    });
+    context.textBaseline = "middle";
+    context.textAlign = "right";
+    context.font = "700 19px Segoe UI, Arial, sans-serif";
+    context.fillStyle = "#1d4ed8";
+    context.fillText(
+      formatMoney(favorApplied.amount, "MXN"),
+      contentRight - 18,
+      y + favorApplied.height / 2,
+    );
+    context.textBaseline = "alphabetic";
+    context.textAlign = "left";
+    y += favorApplied.height + BALANCE_BLOCK_GAP;
   }
 
   if (favorNoticeHeight > 0) {
-    y += 16;
     roundRect(context, contentX, y, contentWidth, favorNoticeHeight, 12);
     context.fillStyle = "#eff6ff";
     context.fill();
@@ -465,9 +447,9 @@ export async function createOrderScreenshot(data: OrderScreenshotData) {
       context.fillText(line, contentX + 20, y + 16 + index * 26);
     });
     context.textBaseline = "alphabetic";
-    y += favorNoticeHeight;
+    y += favorNoticeHeight + BALANCE_BLOCK_GAP;
   }
-  y += 36;
+  if (balanceBlockHeights.length > 0) y += BALANCE_BLOCKS_BOTTOM_SPACING;
 
   context.font = "700 26px Segoe UI, Arial, sans-serif";
   context.fillStyle = "#172b2b";

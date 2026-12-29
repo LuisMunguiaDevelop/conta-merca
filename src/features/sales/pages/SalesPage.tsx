@@ -1101,18 +1101,10 @@ export function SalesPage() {
 
     setOrderScreenshotError(null);
     setOrderScreenshotCopyMessage(null);
-    const hasRealMoneyPayment = visibleOrderPayments.some(
-      (payment) =>
-        payment.type.trim().toLocaleUpperCase("es-MX") !== "SALDO A FAVOR APLICADO",
-    );
-    const showPendingBalance =
-      options?.showPendingBalance ?? (options ? showScreenshotPendingBalance : false);
-    const showLatestFavorApplied =
-      options?.showLatestFavorApplied ??
-      (options ? showScreenshotLatestFavorApplied : !hasRealMoneyPayment);
-    const showGeneratedFavor =
-      options?.showGeneratedFavor ??
-      (options ? showScreenshotGeneratedFavor : clientFavorBalance > 0);
+    // Una imagen nueva no muestra saldos; el usuario los activa con los checkboxes.
+    const showPendingBalance = options?.showPendingBalance ?? false;
+    const showLatestFavorApplied = options?.showLatestFavorApplied ?? false;
+    const showGeneratedFavor = options?.showGeneratedFavor ?? false;
     setShowScreenshotPendingBalance(showPendingBalance);
     setShowScreenshotLatestFavorApplied(showLatestFavorApplied);
     setShowScreenshotGeneratedFavor(showGeneratedFavor);
