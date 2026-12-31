@@ -2896,6 +2896,123 @@ h1 {
   min-height: 44px;
 }
 
+.bulk-mode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.bulk-mode-switch button {
+  min-height: 44px;
+  margin: 0;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.bulk-mode-switch button[aria-pressed="true"] {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+}
+
+.bulk-orders-page > .content-card-header + .bulk-orders-content {
+  padding-top: 24px;
+}
+
+.wa-paste {
+  width: 100%;
+  min-height: 260px;
+  padding: 14px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  font: inherit;
+  resize: vertical;
+}
+
+.wa-paste:focus-visible,
+.wa-select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.wa-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.wa-choices button,
+.wa-choices button.ghost {
+  min-height: 44px;
+  margin: 0;
+}
+
+.wa-notice {
+  display: grid;
+  gap: 10px;
+}
+
+.wa-notice p {
+  margin: 0;
+}
+
+.bulk-pending.wa-rows {
+  max-height: none;
+}
+
+.wa-rows .bulk-pending-client {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wa-static-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bulk-pending-client .wa-tag {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 1px 9px;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+
+.bulk-pending-client .wa-tag.warning {
+  color: #854d0e;
+  background: #fefce8;
+}
+
+.bulk-pending-client .wa-link {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--color-primary);
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+}
+
+.wa-select {
+  max-width: 100%;
+  min-height: 40px;
+  margin-top: 6px;
+  padding: 0 10px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
 @media (max-width: 1100px) {
   .bulk-columns {
     grid-template-columns: minmax(0, 1fr);
