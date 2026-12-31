@@ -2778,8 +2778,7 @@ export function SalesPage() {
             </div>
             <div className="sales-date-order-buttons">
               <button type="button" onClick={() => { setEmptyOrderError(null); setEmptyOrderOpen(true); }}>Agregar nuevo pedido</button>
-              <button type="button" className="ghost" onClick={() => { window.location.hash = `#/sales/bulk?sellDateId=${selectedSellDateId}`; }}>Crear pedidos por producto</button>
-              <button type="button" className="ghost" onClick={() => { window.location.hash = `#/sales/bulk?sellDateId=${selectedSellDateId}&mode=whatsapp`; }}>Pegar lista de WhatsApp</button>
+              <button type="button" className="ghost" onClick={() => { window.location.hash = `#/sales/bulk?sellDateId=${selectedSellDateId}`; }}>Agregar pedidos por lista</button>
             </div>
           </section>
           <section className="sales-order-count" aria-live="polite">

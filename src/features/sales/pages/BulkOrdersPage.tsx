@@ -5,13 +5,8 @@ import { WhatsAppOrderImport } from "../components/WhatsAppOrderImport";
 
 type Mode = "manual" | "whatsapp";
 
-function getInitialMode(): Mode {
-  const params = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
-  return params.get("mode") === "whatsapp" ? "whatsapp" : "manual";
-}
-
 export function BulkOrdersPage() {
-  const [mode, setMode] = useState<Mode>(getInitialMode);
+  const [mode, setMode] = useState<Mode>("whatsapp");
   // An opened mode stays mounted so switching doesn't lose what was entered.
   const [opened, setOpened] = useState<ReadonlySet<Mode>>(() => new Set([mode]));
 
