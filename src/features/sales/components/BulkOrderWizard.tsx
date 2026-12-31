@@ -7,33 +7,12 @@ import { addProductToClientOrders, createBulkSaveProgress, type BulkOrderClient 
 import { getSellDates } from "../../sell-dates/api/sellDatesApi";
 import { AppIcon } from "../../../shared/components/AppIcon";
 import { formatDate } from "../../../shared/utils/formatDate";
+import { MAX_QUANTITY, formatMoney, getErrorMessage, getSellDateIdFromHash, pluralize } from "../utils/bulkOrderHelpers";
 
 type PendingClient = BulkOrderClient & { name: string };
 
-const MAX_QUANTITY = 99999;
-
-function formatMoney(value: number) {
-  return value.toLocaleString("en-US", { style: "currency", currency: "USD" });
-}
-
 function normalizeText(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase();
-}
-
-function pluralize(count: number, singular: string, plural: string) {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
-function getErrorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "object" && error !== null && "message" in error && typeof error.message === "string") {
-    return error.message;
-  }
-  return fallback;
-}
-
-function getSellDateIdFromHash() {
-  return new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("sellDateId") ?? "";
 }
 
 export function BulkOrderWizard() {

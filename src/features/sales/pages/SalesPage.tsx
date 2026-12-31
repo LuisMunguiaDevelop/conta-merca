@@ -1830,7 +1830,7 @@ export function SalesPage() {
               onClick={() => void handleCopySelectedOrderAsExcel()}
               disabled={loadingOrderProducts || orderProductsError !== null}
             >
-              Copy as Excel
+              Copiar a Excel
             </button>
             </div>
           </div>
@@ -2779,6 +2779,7 @@ export function SalesPage() {
             <div className="sales-date-order-buttons">
               <button type="button" onClick={() => { setEmptyOrderError(null); setEmptyOrderOpen(true); }}>Agregar nuevo pedido</button>
               <button type="button" className="ghost" onClick={() => { window.location.hash = `#/sales/bulk?sellDateId=${selectedSellDateId}`; }}>Crear pedidos por producto</button>
+              <button type="button" className="ghost" onClick={() => { window.location.hash = `#/sales/bulk?sellDateId=${selectedSellDateId}&mode=whatsapp`; }}>Pegar lista de WhatsApp</button>
             </div>
           </section>
           <section className="sales-order-count" aria-live="polite">

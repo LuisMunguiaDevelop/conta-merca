@@ -189,6 +189,36 @@ export async function createEmptySalesOrder(clientId: string, sellDateId: string
   return String(order.id);
 }
 
+export type SellDateProductLine = {
+  clientId: string;
+  productName: string;
+  quantity: number | null;
+  unitPrice: number | null;
+  status: "NORMAL" | "CANCELADO" | "ACTUALIZADO";
+};
+
+/** Every product line of a sell date, with the client it belongs to. */
+export async function getProductLinesForSellDate(sellDateId: string): Promise<SellDateProductLine[]> {
+  const [orders, products] = await Promise.all([
+    backendRequest<{ id: string; clientId: string; sellDateId: string | null }[]>("/api/orders"),
+    backendRequest<OrderProductRow[]>("/api/order-products"),
+  ]);
+  const clientByOrder = new Map(orders
+    .filter((order) => order.sellDateId === sellDateId)
+    .map((order) => [String(order.id), String(order.clientId)]));
+  return products.flatMap((row) => {
+    const clientId = clientByOrder.get(String(row.order));
+    if (!clientId) return [];
+    return [{
+      clientId,
+      productName: row.productName ?? "",
+      quantity: row.quantity,
+      unitPrice: row.unityPrice === null ? null : Number(row.unityPrice),
+      status: row.status ?? "NORMAL",
+    }];
+  });
+}
+
 export async function addProductToClientOrders(
   sellDateId: string,
   product: NewSalesOrderProduct,

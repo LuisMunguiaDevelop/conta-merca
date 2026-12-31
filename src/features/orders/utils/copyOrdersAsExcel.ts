@@ -39,7 +39,6 @@ export async function copyOrdersAsExcel(orders: ExcelOrder[], sellDate: string) 
           product?.productName ?? "",
           product?.quantity == null ? "" : String(product.quantity),
           product?.unitPrice == null ? "" : `$${product.unitPrice}`,
-          product?.status ?? "",
         ],
       });
     }
@@ -49,10 +48,10 @@ export async function copyOrdersAsExcel(orders: ExcelOrder[], sellDate: string) 
     );
     rows.push({
       kind: "total",
-      cells: [sellDateLabel, `Total ${clientName}`.trim(), "", String(totalQuantity), "", ""],
+      cells: [sellDateLabel, `Total ${clientName}`.trim(), "", String(totalQuantity), ""],
     });
     if (orderIndex < orders.length - 1) {
-      rows.push({ kind: "spacer", cells: ["", "", "", "", "", ""] });
+      rows.push({ kind: "spacer", cells: ["", "", "", "", ""] });
     }
   }
 
